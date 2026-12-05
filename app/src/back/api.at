@@ -23,14 +23,16 @@ pub fn tick_gate() int {
 
 /// 宿主 → 子进程一行输入。
 #[api(method = "POST", path = "/api/term/send")]
-pub fn term_send(line str) {
+pub fn term_send(line str) int {
     db.term_send(line)
+    return 0
 }
 
 /// 键入 VT 串原样裸写(PLAN-026 needs_fix:split 键入跨进程通道)。
 #[api(method = "POST", path = "/api/term/send-keys")]
-pub fn term_send_keys(vt str) {
+pub fn term_send_keys(vt str) int {
     db.term_send_keys(vt)
+    return 0
 }
 
 /// Ctrl+C 中断。

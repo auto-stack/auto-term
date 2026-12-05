@@ -61,6 +61,12 @@ auto-os 桌面装载：`apps.manifest` auto-term 条目（repo `../auto-term/app
 `autoterm_core.dll`;`AUTOTERM_ENGINE_DLL` 指向它(VM shims 与
 term.rs 胶水同款解析序:env → exe 同目录 → 祖先 target)。
 
+ACE 桌面验收回归（PLAN-064 B-A04 / AC-A04，cwd = `app/`）：
+
+```bash
+python tests/ace_acceptance.py -v
+```
+
 ## 已知边界(PLAN-015 时点)
 
 - 直键入(像 Windows Terminal):点击终端获得焦点后直接键入;widget 把

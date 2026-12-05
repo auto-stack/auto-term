@@ -23,8 +23,7 @@
 // 几何常量:tabH = Tab 条行高(逻辑 px;实机标定,resize 免疫——
 // 逻辑 px 不随 DPI 缩放)。
 
-use back.api
-
+use back.api: get_lines, mux_enqueue, mux_focus_dir, mux_focus_id, mux_pane_resize_request, mux_rect_branch, mux_resize_branch, mux_tab_count, mux_tab_id_at, mux_tab_is_active_at, mux_tick_nums, mux_tick_snapshot, term_apply_resize, term_interrupt, term_menu_take, term_profile_names, term_send_keys
 // auto-os/PLAN-061 T-03：官方主题包主题名导入（031 合同消费面——pac `dep
 // themes` 声明使包可解析，本 use 把包内 pub 主题收进收集链；无此行 themes
 // 树不注册，design.theme/follow 宿主候选都会在 C-11 未注册拒绝）。
@@ -197,14 +196,14 @@ widget App {
             } else {
                 .scheme = 1
             }
-            api.term_apply_resize()
-            api.get_lines()
+            let _r = term_apply_resize().await
+            let _r = get_lines().await
             // PLAN-026 T-03 rev5:双端点聚合(nums 数值面 + snapshot 字符串
             // 面;修前 38 次调用)。索引协议见 db.at mux_tick_nums/snapshot
             // 注释;handler 原语纪律 = [i]/.len()/.push/算术/比较(split/
             // to_int/get 无 a2r handler 转译路径,tmp-probe 实证)。
-            var ns List<int> = api.mux_tick_nums()
-            var ss List<str> = api.mux_tick_snapshot()
+            var ns List<int> = mux_tick_nums().await
+            var ss List<str> = mux_tick_snapshot().await
             var one int = 1
             .clientW = ns[1]
             .clientH = ns[2]
@@ -412,16 +411,16 @@ widget App {
             }
             // PLAN-025 T-08:profile 名单一次装载(空配置 = 空菜单,
             // 右键 + 仍可用——default 建_TAB回落缺省 shell)。
-            .profile_names = api.term_profile_names()
+            .profile_names = term_profile_names().await
         }
 
         .Tick -> {
-            api.term_apply_resize()
-            api.get_lines()
+            let _r = term_apply_resize().await
+            let _r = get_lines().await
             // PLAN-026 T-03 rev5:双端点聚合(修前稳态 22 次/拍,全量臂
             // +68)。指纹门控(020 F1 语义)= nums ver/win_w/win_h vs 前端
             // 存量,判变材料在响应内——探测请求消灭。
-            var ns List<int> = api.mux_tick_nums()
+            var ns List<int> = mux_tick_nums().await
             var geomChanged int = 0
             if ns[0] != .lastVer {
                 geomChanged = 1
@@ -433,7 +432,7 @@ widget App {
                 geomChanged = 1
             }
             // 行快照/光标每拍(活输出)——字符串面每拍拉
-            var ss List<str> = api.mux_tick_snapshot()
+            var ss List<str> = mux_tick_snapshot().await
             // ── PLAN-028 T-05:014 探针真值跨界推送 ──
             // storage 前端进程直读(renderer 同进程发布,即时可见);
             // "colsxrows" 串变化才推(稳态零增请求,AC-05);geom 原样
@@ -445,7 +444,7 @@ widget App {
             if pr1 != .probe1 {
                 .probe1 = pr1
                 if pr1 != "" {
-                    api.mux_pane_resize_request(.key1, pr1)
+                    let _r = mux_pane_resize_request(.key1, pr1).await
                 }
             }
             var pk2 str = "vm.term_probe." + .key2
@@ -453,7 +452,7 @@ widget App {
             if pr2 != .probe2 {
                 .probe2 = pr2
                 if pr2 != "" {
-                    api.mux_pane_resize_request(.key2, pr2)
+                    let _r = mux_pane_resize_request(.key2, pr2).await
                 }
             }
             var pk3 str = "vm.term_probe." + .key3
@@ -461,7 +460,7 @@ widget App {
             if pr3 != .probe3 {
                 .probe3 = pr3
                 if pr3 != "" {
-                    api.mux_pane_resize_request(.key3, pr3)
+                    let _r = mux_pane_resize_request(.key3, pr3).await
                 }
             }
             var pk4 str = "vm.term_probe." + .key4
@@ -469,7 +468,7 @@ widget App {
             if pr4 != .probe4 {
                 .probe4 = pr4
                 if pr4 != "" {
-                    api.mux_pane_resize_request(.key4, pr4)
+                    let _r = mux_pane_resize_request(.key4, pr4).await
                 }
             }
             var pk5 str = "vm.term_probe." + .key5
@@ -477,7 +476,7 @@ widget App {
             if pr5 != .probe5 {
                 .probe5 = pr5
                 if pr5 != "" {
-                    api.mux_pane_resize_request(.key5, pr5)
+                    let _r = mux_pane_resize_request(.key5, pr5).await
                 }
             }
             var pk6 str = "vm.term_probe." + .key6
@@ -485,7 +484,7 @@ widget App {
             if pr6 != .probe6 {
                 .probe6 = pr6
                 if pr6 != "" {
-                    api.mux_pane_resize_request(.key6, pr6)
+                    let _r = mux_pane_resize_request(.key6, pr6).await
                 }
             }
             var one int = 1
@@ -700,9 +699,9 @@ widget App {
             // 泵在 back 永不相交——$event 侧车把 VT 串随消息跨进程,
             // send_keys 裸写焦点 Pane;merged 同路径直调。快照刷新面
             // 不变(rev5 双端点)。
-            api.term_send_keys(k)
-            var ns List<int> = api.mux_tick_nums()
-            var ss List<str> = api.mux_tick_snapshot()
+            let _r = term_send_keys(k).await
+            var ns List<int> = mux_tick_nums().await
+            var ss List<str> = mux_tick_snapshot().await
             var one int = 1
             var ntabs int = ns[5]
             var npanes int = ns[7]
@@ -812,26 +811,26 @@ widget App {
 
         // PLAN-015:右键菜单 Interrupt 项(载荷 3)→ term_interrupt()。
         .Menu -> {
-            var item int = api.term_menu_take()
+            var item int = term_menu_take().await
             if item == 3 {
-                api.term_interrupt()
+                let _r = term_interrupt().await
             }
         }
         .TabActivate(i) -> {
-            var tid int = api.mux_tab_id_at(i)
-            api.mux_enqueue(5, tid)
+            var tid int = mux_tab_id_at(i).await
+            let _r = mux_enqueue(5, tid).await
         }
         .TabClose(i) -> {
-            var tid int = api.mux_tab_id_at(i)
-            api.mux_enqueue(6, tid)
+            var tid int = mux_tab_id_at(i).await
+            let _r = mux_enqueue(6, tid).await
         }
         .NewTab -> {
-            api.mux_enqueue(1, 0)
+            let _r = mux_enqueue(1, 0).await
         }
         // PLAN-025 T-08:profile 菜单选型建_TAB(槽位 1 起编码入队;
         // 建后收菜单)。
         .NewTabProfile(i) -> {
-            api.mux_enqueue(1, i + 1)
+            let _r = mux_enqueue(1, i + 1).await
             .profile_menu = 0
         }
         // 右键 + 开/收 profile 菜单(与 Tab 条右键关闭同形态)。
@@ -846,16 +845,16 @@ widget App {
         // 注:参数名不可叫 axis——与模型字段同名时 a2r 处理器体把它
         // 译成 self.axis(载荷被遮蔽,实测点按钮分出 axis=-1 的屏)。
         .Split(ax) -> {
-            api.mux_enqueue(2, ax)
+            let _r = mux_enqueue(2, ax).await
         }
         .Zoom -> {
-            var fid int = api.mux_focus_id()
-            api.mux_enqueue(4, fid)
+            var fid int = mux_focus_id().await
+            let _r = mux_enqueue(4, fid).await
         }
         // 手动测试面:关焦点 Pane(=Ctrl+Shift+W 等价;关末 Pane 转关 Tab)
         .CloseFocusPane -> {
-            var fid int = api.mux_focus_id()
-            api.mux_enqueue(3, fid)
+            var fid int = mux_focus_id().await
+            let _r = mux_enqueue(3, fid).await
         }
         .SchemeToggle -> {
             // PLAN-061 T-03：◐ 业务开关统一翻主题 mode 位（dark_mode =
@@ -875,31 +874,31 @@ widget App {
         // 6·7 前 Tab(C-S-Tab、C-S-←)/ 8 后 Tab(C-S-→)/ 9 scheme。
         .Shortcut(n) -> {
             if n == 1 {
-                api.mux_enqueue(1, 0)
+                let _r = mux_enqueue(1, 0).await
             }
             if n == 2 {
-                var fid int = api.mux_focus_id()
-                api.mux_enqueue(3, fid)
+                var fid int = mux_focus_id().await
+                let _r = mux_enqueue(3, fid).await
             }
             if n == 3 {
-                api.mux_enqueue(2, 1)
+                let _r = mux_enqueue(2, 1).await
             }
             if n == 4 {
-                api.mux_enqueue(2, 0)
+                let _r = mux_enqueue(2, 0).await
             }
             if n == 5 {
-                var fid int = api.mux_focus_id()
-                api.mux_enqueue(4, fid)
+                var fid int = mux_focus_id().await
+                let _r = mux_enqueue(4, fid).await
             }
             if n == 6 {
-                var cnt int = api.mux_tab_count()
+                var cnt int = mux_tab_count().await
                 var cur int = 0
                 var i int = 0
                 loop {
                     if i >= cnt {
                         break
                     }
-                    if api.mux_tab_is_active_at(i) == 1 {
+                    if mux_tab_is_active_at(i).await == 1 {
                         cur = i
                     }
                     i = i + 1
@@ -908,18 +907,18 @@ widget App {
                 if prv < 0 {
                     prv = cnt - 1
                 }
-                var ptid int = api.mux_tab_id_at(prv)
-                api.mux_enqueue(5, ptid)
+                var ptid int = mux_tab_id_at(prv).await
+                let _r = mux_enqueue(5, ptid).await
             }
             if n == 7 {
-                var cnt2 int = api.mux_tab_count()
+                var cnt2 int = mux_tab_count().await
                 var cur2 int = 0
                 var i2 int = 0
                 loop {
                     if i2 >= cnt2 {
                         break
                     }
-                    if api.mux_tab_is_active_at(i2) == 1 {
+                    if mux_tab_is_active_at(i2).await == 1 {
                         cur2 = i2
                     }
                     i2 = i2 + 1
@@ -928,18 +927,18 @@ widget App {
                 if prv2 < 0 {
                     prv2 = cnt2 - 1
                 }
-                var ptid2 int = api.mux_tab_id_at(prv2)
-                api.mux_enqueue(5, ptid2)
+                var ptid2 int = mux_tab_id_at(prv2).await
+                let _r = mux_enqueue(5, ptid2).await
             }
             if n == 8 {
-                var cnt3 int = api.mux_tab_count()
+                var cnt3 int = mux_tab_count().await
                 var cur3 int = 0
                 var i3 int = 0
                 loop {
                     if i3 >= cnt3 {
                         break
                     }
-                    if api.mux_tab_is_active_at(i3) == 1 {
+                    if mux_tab_is_active_at(i3).await == 1 {
                         cur3 = i3
                     }
                     i3 = i3 + 1
@@ -948,8 +947,8 @@ widget App {
                 if nxt >= cnt3 {
                     nxt = 0
                 }
-                var ntid int = api.mux_tab_id_at(nxt)
-                api.mux_enqueue(5, ntid)
+                var ntid int = mux_tab_id_at(nxt).await
+                let _r = mux_enqueue(5, ntid).await
             }
             if n == 9 {
                 // PLAN-061 T-03：快捷键 scheme 翻转与 ◐ 按钮同律——统一翻
@@ -964,16 +963,16 @@ widget App {
             }
             // 10-13 方向切 pane(Alt+WASD;PLAN-022 T-06 用户指令)。
             if n == 10 {
-                api.mux_focus_dir(0)
+                let _r = mux_focus_dir(0).await
             }
             if n == 11 {
-                api.mux_focus_dir(1)
+                let _r = mux_focus_dir(1).await
             }
             if n == 12 {
-                api.mux_focus_dir(2)
+                let _r = mux_focus_dir(2).await
             }
             if n == 13 {
-                api.mux_focus_dir(3)
+                let _r = mux_focus_dir(3).await
             }
         }
         // 分隔条交互(PLAN-020 D3/D4):k = back 槽号 7..11;按住查分支
@@ -981,14 +980,14 @@ widget App {
         // 坐标直喂 back mux_resize_branch(轴判/换算/磁吸/钳位全在 back
         // 落定);onmouseup 落定撤层。to_int 为 499 M3 在库先例。
         .Press(k) -> {
-            var b int = api.mux_rect_branch(k)
+            var b int = mux_rect_branch(k).await
             .dragBranch = b
             .dragging = 1
             .dragW = .clientW
             .dragH = .clientH - .tabH - .statusH
         }
         .Drag(x, y) -> {
-            api.mux_resize_branch(.dragBranch, x.to_int(), y.to_int())
+            let _r = mux_resize_branch(.dragBranch, x.to_int(), y.to_int()).await
         }
         .Drop -> {
             .dragging = 0
@@ -1069,7 +1068,7 @@ widget App {
                             cursor_row: .cr1
                             cursor_col: .cc1
                             scheme: if .dark_mode { 0 } else { 1 }
-                            oninput: .KeyIn($event)($event)
+                            oninput: .KeyIn
                             onmenu: .Menu
                             onkeydown.ctrl.shift.t: .Shortcut(1)
                             onkeydown.ctrl.shift.w: .Shortcut(2)
@@ -1098,7 +1097,7 @@ widget App {
                             cursor_row: .cr2
                             cursor_col: .cc2
                             scheme: if .dark_mode { 0 } else { 1 }
-                            oninput: .KeyIn($event)($event)
+                            oninput: .KeyIn
                             onmenu: .Menu
                             onkeydown.alt.w: .Shortcut(10)
                             onkeydown.alt.s: .Shortcut(11)
@@ -1118,7 +1117,7 @@ widget App {
                             cursor_row: .cr3
                             cursor_col: .cc3
                             scheme: if .dark_mode { 0 } else { 1 }
-                            oninput: .KeyIn($event)($event)
+                            oninput: .KeyIn
                             onmenu: .Menu
                             onkeydown.alt.w: .Shortcut(10)
                             onkeydown.alt.s: .Shortcut(11)
@@ -1138,7 +1137,7 @@ widget App {
                             cursor_row: .cr4
                             cursor_col: .cc4
                             scheme: if .dark_mode { 0 } else { 1 }
-                            oninput: .KeyIn($event)($event)
+                            oninput: .KeyIn
                             onmenu: .Menu
                             onkeydown.alt.w: .Shortcut(10)
                             onkeydown.alt.s: .Shortcut(11)
@@ -1158,7 +1157,7 @@ widget App {
                             cursor_row: .cr5
                             cursor_col: .cc5
                             scheme: if .dark_mode { 0 } else { 1 }
-                            oninput: .KeyIn($event)($event)
+                            oninput: .KeyIn
                             onmenu: .Menu
                             onkeydown.alt.w: .Shortcut(10)
                             onkeydown.alt.s: .Shortcut(11)
@@ -1178,7 +1177,7 @@ widget App {
                             cursor_row: .cr6
                             cursor_col: .cc6
                             scheme: if .dark_mode { 0 } else { 1 }
-                            oninput: .KeyIn($event)($event)
+                            oninput: .KeyIn
                             onmenu: .Menu
                             onkeydown.alt.w: .Shortcut(10)
                             onkeydown.alt.s: .Shortcut(11)
