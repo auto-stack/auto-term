@@ -27,6 +27,8 @@ title_zh: "终端"
 icon: "terminal"
 category: "system"
 api: "rust"
+// ACE desktop uses the host's PTY and terminal widget queues.
+desktop_api: "av"
 // auto-os/PLAN-061 T-03：原显式 `theme: "dark"` 标量键退役 = **follow 宿主**
 // （宿主策略完整快照 > 本 design 默认 > legacy 回退；显式值会以 pac 优先级
 // 压过宿主跟随，两族×明暗需求下不声明）。原 dark 默认改由 app.at design
