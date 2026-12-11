@@ -1646,17 +1646,19 @@ fn drain_invisible() int {
 }
 
 /// 宿主 → 子进程一行输入(胶水侧补 \r\n;焦点 Pane 门面)。
-pub fn term_send(line str) void {
+pub fn term_send(line str) int {
     var handle int = mux_focus_handle()
     engine_write_line(handle, line)
+    return 0
 }
 
 /// 键入 VT 串原样裸写(PLAN-026 needs_fix:split 形态键入载荷跨进程
 /// 通道——组件队列在前端进程,泵在 back 永不相交;载荷经消息 $event
 /// → HTTP 抵达,本端点直写焦点 Pane 引擎;merged 形态同路径直调)。
-pub fn term_send_keys(vt str) void {
+pub fn term_send_keys(vt str) int {
     var handle int = mux_focus_handle()
     engine_write_raw(handle, vt)
+    return 0
 }
 
 /// Ctrl+C 中断(Break→C 双发语义,引擎契约 003 §4.1;焦点 Pane)。
