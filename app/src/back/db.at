@@ -1646,7 +1646,7 @@ fn drain_invisible() int {
 }
 
 /// 宿主 → 子进程一行输入(胶水侧补 \r\n;焦点 Pane 门面)。
-pub fn term_send(line str) {
+pub fn term_send(line str) void {
     var handle int = mux_focus_handle()
     engine_write_line(handle, line)
 }
@@ -1654,7 +1654,7 @@ pub fn term_send(line str) {
 /// 键入 VT 串原样裸写(PLAN-026 needs_fix:split 形态键入载荷跨进程
 /// 通道——组件队列在前端进程,泵在 back 永不相交;载荷经消息 $event
 /// → HTTP 抵达,本端点直写焦点 Pane 引擎;merged 形态同路径直调)。
-pub fn term_send_keys(vt str) {
+pub fn term_send_keys(vt str) void {
     var handle int = mux_focus_handle()
     engine_write_raw(handle, vt)
 }
