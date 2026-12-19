@@ -43,9 +43,9 @@ cargo test --locked -p autoterm-core --test linux_pty -- --test-threads=1
 python3 -B app/tests/linux_engine.py
 ```
 
-AV 开发入口为 `app/` 下的 `auto run -r av --av-window independent`。RQ 模式须有匹配的外部宿主。使用含 UI-280 的 AutoUI 和含 PLAN-1410 的生成器。A2R 开发包从 `bin/` 同级的 `lib/libautoterm_core.so` 加载引擎，验证包时清除覆盖变量。原生库须使用相同源码构建、单独校验摘要并设为只读。Spark 开发包的外部 release 身份只覆盖主程序和声明的来源，另行保管核心库摘要。
+AV 开发入口为 `app/` 下的 `auto run -r av --av-window independent`。RQ 模式须有匹配的外部宿主。使用含 UI-280 和 UI-281 的 AutoUI，A2R 发射还需要 PLAN-1410 的生成器修订。A2R 开发包从 `bin/` 同级的 `lib/libautoterm_core.so` 加载引擎，验证包时清除覆盖变量。原生库须使用相同源码构建、单独校验摘要并设为只读。Spark 开发包的外部 release 身份只覆盖主程序和声明的来源，另行保管核心库摘要。
 
-配置可由 `AUTOTERM_CONFIG` 指定，也可放在 `${XDG_CONFIG_HOME:-$HOME/.config}/autoos/autoterm/config.toml`。无配置时使用 `/bin/bash`，未指定工作目录时继承宿主目录。错误程序或目录会阻止启动，修正后点 `+` 重试。Ctrl+C 中断前台作业，Ctrl+Shift+C 复制选区。
+配置可由 `AUTOTERM_CONFIG` 指定，也可放在 `${XDG_CONFIG_HOME:-$HOME/.config}/autoos/autoterm/config.toml`。无配置时使用 `/bin/bash`，未指定工作目录时继承宿主目录。错误程序或目录会阻止启动。恢复原路径后点 `+` 重试。若修改配置文件或更换核心库，重启应用以重新加载。Ctrl+C 中断前台作业，Ctrl+Shift+C 复制选区。
 
 ## 布局
 
