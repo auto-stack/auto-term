@@ -299,6 +299,13 @@ pub extern "C" fn autoterm_engine_scroll(h: *mut AutotermEngine, delta_lines: i3
     let _eng = engine_lock(h);
     let Some(engine) = ptr_or_null(h) else { return };
     engine.inner.term.scroll(delta_lines);
+    // The Linux providers prefetch adjacent history by scrolling, sampling
+    // row_text/row_style, then restoring the offset. Do not consume damage
+    // here. A stale snapshot would assign live rows to older history IDs.
+    #[cfg(target_os = "linux")]
+    {
+        engine.snapshot = engine.inner.term.visible_styled_lines();
+    }
 }
 
 /// 当前回滚偏移(0 = 贴底实时;历史区行数;空句柄 0)。

@@ -41,6 +41,9 @@ class LinuxEngine(unittest.TestCase):
     def test_openpty_failure(self):
         self.run_case("limit", "openpty")
 
+    def test_scroll_prefetch_before_next_dirty_read(self):
+        self.run_case("prefetch")
+
     def test_bad_profile_shell(self):
         self.run_case("missing", "/nonexistent/autoterm-shell")
 
@@ -120,6 +123,19 @@ def probe(name, path):
                 if time.monotonic() > end:
                     raise RuntimeError(grid)
                 time.sleep(0.005)
+            if name == "prefetch":
+                # The native UI samples adjacent rows *between* two scrolls,
+                # without consuming a new dirty set during the round trip.
+                scroll = function("scroll", None, ptr, num)
+                before = grid[0]
+                scroll(handle, 3)
+                row(handle, 0, buf, len(buf))
+                above = buf.value.decode().strip()
+                scroll(handle, -3)
+                row(handle, 0, buf, len(buf))
+                after = buf.value.decode().strip()
+                if not before.isdecimal() or above != str(int(before) - 3) or after != before:
+                    raise RuntimeError((before, above, after))
             if name != "signal" and ("answer=42" not in grid or grid.count(marker) != 1):
                 raise RuntimeError(grid)
         finally:
@@ -131,6 +147,8 @@ def probe(name, path):
         run(None, [], None, cwd, b"kill -KILL $$\r", "[AutoTerm signal: ")
     else:
         command = b"printf '\\nanswer=%d\\n' $((19+23)); exit 37\r"
+        if name == "prefetch":
+            command = b"seq 1 90; " + command
         run(None, [], None, directory if name == "profile" else cwd, command, "[AutoTerm exit: 37]")
         if name in ("default", "profile"):
             run(b"/bin/bash", [b"--norc"], os.fsencode(cwd), cwd,
