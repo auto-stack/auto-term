@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-029
-status: drafting
+status: executing
 feature_name: M3.5 S5b AutoTerm · Spark Linux ARM64 终端
 author: [Codex]
 created_at: 2026-12-20
@@ -94,8 +94,10 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 
 ## 9. 复审记录
 
+2026-12-20 · stage: work · 用户明确确认 TERM-029 r1（291b1eb177546bb60fcdbb40ad1c9678da12252d §1～8）并要求实施、验证、独立复审和本地归档。核 main 唯一独立树与 §4 一致。材料按 §5 登记，不占用其他计划。
+
 2026-12-20 · stage: new · PLAN-029 r1 · outcome: pass · next: 待委派方确认 §1～8 后 work。已授权查重、补建独立仓及立项，按委派要求呈示实施范围。未改产品代码、组合检出、计划计数器或外仓。尚未运行测试。
 
 ## 10. 待澄清事项
 
-实施确认归委派方。Spark 执行人核 AutoShell ash（初查 PATH 与兄弟仓未见）、Fcitx5、解锁排期和包能力。缺真实依赖的格单独列出，依赖到位复验。共享框架改动按 §5 第 4 项另行界定。
+实施确认已收到。Spark 执行人核 AutoShell ash（初查 PATH 与兄弟仓未见）、Fcitx5、解锁排期和包能力。缺真实依赖的格单独列出，依赖到位复验。共享框架改动按 §5 第 4 项另行界定。
