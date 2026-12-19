@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 0
+current_step: 4
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -60,7 +60,7 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 
 ## 6. 测试设计
 
-以下均为拟执行，先核占用、源码、工具和隔离目录。每轮记命令、耗时、退出、首败与重放、实际执行数及跳过。临时探针与原始证据只在登记区。限定本仓受影响组，不运行语言全量。
+实际结果见 §9。以下为原设计，先核占用、源码、工具和隔离目录。每轮记命令、耗时、退出、首败与重放、实际执行数及跳过。临时探针与原始证据只在登记区。限定本仓受影响组，不运行语言全量。
 
 | ID | 入口与区分性预期 |
 |---|---|
@@ -83,16 +83,33 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 
 ## 8. 执行步骤
 
-- [ ] T-01 work · 确认后登记独立 main 和材料区，冻结来源，复现构建、加载与工具边界。V-01、04，AC-01。
-- [ ] T-02 work · 接 T-01，改 crates/autoterm-config 和 autoterm-core/src/ffi.rs 的 Linux shell、目录与配置，实测 Linux 动态库和现有 ABI。V-01、02，AC-01、02。
-- [ ] T-03 work · 接 T-02，核 pty.rs、ffi.rs 的退出、读线程、中断与失败清理，新增 tests/linux_pty.rs 及动态调用回归。V-02、03，AC-02、03。
-- [ ] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
+- [✅] T-01 work · 确认后登记独立 main 和材料区，冻结来源，复现构建、加载与工具边界。V-01、04，AC-01。
+- [✅] T-02 work · 接 T-01，改 crates/autoterm-config 和 autoterm-core/src/ffi.rs 的 Linux shell、目录与配置，实测 Linux 动态库和现有 ABI。V-01、02，AC-01、02。
+- [✅] T-03 work · 接 T-02，核 pty.rs、ffi.rs 的退出、读线程、中断与失败清理，新增 tests/linux_pty.rs 及动态调用回归。V-02、03，AC-02、03。
+- [✅] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
 - [ ] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
 - [ ] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
 - [ ] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
 - [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
 ## 9. 复审记录
+
+### 实施记录
+
+用户已批准修复 C05 所需的独立 AutoUI、AutoShell 和 A2R 上游。未动组合仓。TERM-029 main ec8812a5ada6283ca1df568d2581ea1af985eddb 与滚动修订 d758db8b58de30004230d4c8aa36d23eb2fe53d1。锁 SHA256 7fc636da91df3a0bcff49b56c0d2698bf6e719a86a358d04776daa6fcdeffb49。Spark aarch64-unknown-linux-gnu，rustc 1.100.1。使用隔离 HOME、XDG、临时目录、独立测试 PTY 和 X11，只操作本案自有窗口。S3e 活跃期间先核进程并错开重编译和统一测试。其余证据以本节摘要为准。
+
+**V-01、02、03。** 原 cdylib 5.923s 构建，既有 3 项告警，空参数默认 cmd 失败，错误 cwd 静默回退。修复后 cargo build --locked --offline -p autoterm-core --lib，readelf -h -d、nm -D，ELF64 AArch64，NEEDED libgcc_s.so.1、libm.so.6、libc.so.6，22 个 autoterm_engine_ 符号。真实 /proc 映射验证。cargo test --locked --offline --no-run --message-format=json 后逐项 --list、--exact 单线程。早期通配误传 .d 过滤成 0 不计，首轮 3/4 因 Bash 阻塞 read 时尚未处理 WINCH，解阻后确认 WINCH=16 92，未削减断言。初次脚本忘导出材料变量的空等已终止，正确环境复跑。
+
+- d758db8 的库 SHA256 decd2294be854ed38801fe1b2b9c6791ef1cfd56fe1ae7af9fd2b17674275c7e。热构建 1.122s，测试制备 1.498s，rustc --edition=2021 对真实 app/tests/linux_sidecar.rs 及同源 rlib 编译 16.952s。无产品新增编译警告。Rust 41/41。config 11、core 5、ffi_concurrency_serialization 1、linux_pty 5、live_pty 1、pty_lifecycle 1、resize_guard 3、sim_regression 14。含发现和退出清场分别 0.026/0.006/6.061/0.280/0.025/0.026/0.015/0.022s。tty 中文🙂 计算 42，resize、WINCH、历史与选区、前台 sleep Ctrl+C 后同一 shell 返回 130、坏程序/目录、重开、从端未闭时释放 reader。未通过超时判成功。
+- app/tests/linux_engine.py ctypes 独立进程 6/6，0.485s，含 HOME/XDG、显式覆盖、exit 0/37、signal、RLIMIT_NOFILE=3 触发 openpty 后恢复、错误配置及动态滚动。检查 PID、cwd、fd 计数与网格。滚动预取旧版三次读行 85/85/85，修复后不另取 dirty 即 85/82/85，0.096s。侧车 6/6，0.068s，缺件、包相对、显式绝对覆盖、缺覆盖文件、libm 缺符号、相对覆盖，旧包不掩盖错路径。以上 53 项共 7.034s，退出 0。
+- AutoShell SHELL-102 独立 main 2a6f707，已归档，修复 ARM64 的 std::ffi::c_char 两处类型。沙箱策略未改。ash SHA256 af69ccccb8b0ba7670a1c7815435d18790ac83e5a41a5e72b1455c094e90ee63，AUTOTERM_ASH_BIN 指定。ash_integration 初次 6/7，19.625s，横幅早于提示符，Linux 等待后定向 0.86s，整组 7/7 10.304s，使用同哈希副本 7/7 10.365s。只排除 Windows ctrl_c_event_effect_on_ash。该组 Ctrl+C 覆盖空闲输入行，前台作业由 bash 单独验证。未改 ash 内建中断承诺。
+
+**V-04、05。** 配置目录下写入受控 test profile，/bin/bash --noprofile --norc -i，cwd 名为「测 试」。AutoMan 664b9ad，auto-ui 1a7dbaed 等价落主线 4c78e917，auto-lang feeaa232c，auto-web 10db131，auto-down 48cd962。AV 经 auto run -r av --av-window independent 或 rq，merged 进程内后端、零 TCP，不拉起外部伪服务。指定 AUTOTERM_ENGINE_DLL 的绝对路径。原工具拒绝 --json-out，锁差 rustix 边。重建工具 109.276s、AutoMan 48.484s。默认 checked 解析拒绝 model，显式 rust-ui 原先侧车在 Cargo.toml 之前读取，随后 447 个编译错误。UI-280 接发射、窗口和输入，语言 PLAN-1410 接列表/作用域，产品侧车接受 String 与借用字符串，静态通知按 pane 键排空。两案交接与本案签收分开。
+
+- 发射命令 emit-aunix-a2r-app emit --package-target spark-arm64-dev --project <镜像>/app --app-id auto-term --workspace <UI> --out-crate <镜像>/app/rust-workspace/auto-term --emitter rust-ui，保留锁与原始生成代码。cargo build --locked --offline --bin autonix-auto-term，strip --strip-debug，finalize、verify、launch-dev --render-mode independent 或 rq。C8 阶段 1.435/23.489/15.896s，未签名，release SHA256 dd581a7344b7a737d1677f5148b119b52f779df21584e03bd9ed5e9757f4fe59，ELF b0351f0827ae929d1d60ace07c74ec973b645c4645d768ea133c75c0d45e4373，source a4ebfb75e2276b0da77de1b335c24b2e2244025b395fdcaa1286fe0c83638227。pkg/lib/libautoterm_core.so 模式 0444，初版库 SHA256 95824ce6bfd72c5909cc727274863adde40cafc9fe6fed1095f2de57e8cb47c1。独立于外部 release，用 sha256sum -c 同时核两件。错 release、修改 ELF 各被 CLI 拒绝，缺库、改库各被独立摘要拒绝，原件通过。运行时未传库覆盖，核进程、实际路径和 inode。C8 窗口结果供对比，最终滚动修复另列。
+- 依赖通过现有 Ubuntu 源下载 16 个 deb 共 45.9MB，仅解包至本案目录。私有 Xvfb 与 D-Bus、Fcitx5 拼音、xsel，未改系统配置。只截自有客户区，逐次核可见 XID、_NET_WM_PID、焦点与父子关系。早前空白、跨拍丢字、过长 socket、首帧出口和 RQ 事件积压均保留为首败，见 UI-280。v12 AV 独立 PID 244877，shell 245137，vnew RQ 宿主 225531、客户 225581，shell 225636。f1 A2R 独立 PID 260968、shell 260969，f2 RQ 宿主 261871、客户 262200、shell 262201。四组同一场内 pwd、stty 两次、sleep 20、Ctrl+C、echo 427 及 exit 37 可见，18.013/19.047/22.527/23.617s。中文通过 Fcitx 实际提交，拖选 Ctrl+Shift+C 独立进程精确读回 1234。坏 shell 原来 22/35 次重复尝试，改为一次并提示检查库、Shell 和 cwd 后点 +。vbad2、vlib2、fb 未起 shell。长输出切回读到重复行，已另交 UI-281 与产品 d758db8，未把初版滚动计为通过。
+- 私有 X11 四组双开，分别输入 1234、8787，关闭第二个后第一个继续 6565。vp2 AV 独立 293037/296190，ap2 A2R 独立 302940/303499。vr2 AV 两客户 287142/289279，同宿主 287033，ar5 A2R 两客户 305254/306014，同宿主 304958。每组 XID、shell、pts 不同，末窗退出均无残留。tt29v、tt29a 同名端点分别先拒绝无宿主 1，再由核过 /proc/net/unix 监听的 284486 和 304363 采纳双客户，向自有宿主 SIGTERM，均为 -15，双客户逐一 HostLost 且退出，shell 和 PTY 消失，监听消失，同名新代如上。AV 初次短时探针及物理桌面首轮控制器超时，核身份后以 pidfd 清理自有遗留，未计通过。
+- 物理桌面首轮 live1 自有窗口 1604×964，输入法截获按键，未进入 sleep，随即关窗。后续 loginctl 显示 Active=yes、Type=x11、LockedHint=yes，未解锁、未触及用户剪贴板，不能用上述私有 X11 代签解锁桌面。
 
 2026-12-20 · stage: work · 用户明确确认 TERM-029 r1（291b1eb177546bb60fcdbb40ad1c9678da12252d §1～8）并要求实施、验证、独立复审和本地归档。核 main 唯一独立树与 §4 一致。材料按 §5 登记，不占用其他计划。
 
