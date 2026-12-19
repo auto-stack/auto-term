@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 4
+current_step: 5
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -88,7 +88,7 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [✅] T-03 work · 接 T-02，核 pty.rs、ffi.rs 的退出、读线程、中断与失败清理，新增 tests/linux_pty.rs 及动态调用回归。V-02、03，AC-02、03。
 - [✅] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
 - [ ] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
-- [ ] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
+- [✅] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
 - [ ] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
 - [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
@@ -111,10 +111,28 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - 私有 X11 四组双开，分别输入 1234、8787，关闭第二个后第一个继续 6565。vp2 AV 独立 293037/296190，ap2 A2R 独立 302940/303499。vr2 AV 两客户 287142/289279，同宿主 287033，ar5 A2R 两客户 305254/306014，同宿主 304958。每组 XID、shell、pts 不同，末窗退出均无残留。tt29v、tt29a 同名端点分别先拒绝无宿主 1，再由核过 /proc/net/unix 监听的 284486 和 304363 采纳双客户，向自有宿主 SIGTERM，均为 -15，双客户逐一 HostLost 且退出，shell 和 PTY 消失，监听消失，同名新代如上。AV 初次短时探针及物理桌面首轮控制器超时，核身份后以 pidfd 清理自有遗留，未计通过。
 - 物理桌面首轮 live1 自有窗口 1604×964，输入法截获按键，未进入 sleep，随即关窗。后续 loginctl 显示 Active=yes、Type=x11、LockedHint=yes，未解锁、未触及用户剪贴板，不能用上述私有 X11 代签解锁桌面。
 
+### 最终受检组合与四列交接
+
+2026-12-20 · stage: work · T-06。四格以下均依次为 AV 独立、AV RQ、A2R 独立、A2R RQ。UI-281 e421373d、TERM-029 d758db8、语言生成 feeaa232c（PLAN-1410 固定组 597 过、66 个 Windows 依赖失败，已复审，尚未合回语言主线）。其余来源同前。ui 工具 SHA256 9fc86a4a470e3459c0b1cfe288266910d9fa9d1bae0a78569296a8392c0ac995，打包器 04ff172eb7f415df046a5776156d181d0379c09698f6e303a8c5fe192ba4c150。
+
+- E2 由 git archive 同源 app 重新发射。相同 V-04 命令，发射、离线 debug 编译、去调试信息后 finalize、verify 各 1.476、24.109、16.133、5.366s，均为 0。source 与 C8 相同，ELF SHA256 7ed5aaa103a90432bf4c88ff4f95186cc3e6b5a1b82d366f63dbdca1354309d1，manifest 75184c348e18a4082f3f4de28695a2602aca437ff23907e9b16054feb0c83a2f，外部 release c106992cb3592a752c7731b1390bdbf98090396776605fb5f1c7ac2c2ef64ccd，随包只读库与 V-01 一致。无额外 daemon。旧 release 和错 ELF 验包分别 5.326、5.322s 退出 1，丢库和改库由产品配套 sha256sum -c 分别 0.002s 拒绝，原件前后通过。工具和包 8 件复制到本案 final-replay，清单 SHA256 df4ea615e81ef8dfa8eb8b74947eec4e1abcc2c657218e193a1ee8faf5645ef1，源与副本逐件校验通过。
+- re1～4 私有 X11 真实窗口所有者/映射进程/bash 分别为 418292/418292/418572、423391/423558/424494、429370/429370/429373、432576/433869/433870。18.949、20.436、22.572、23.628s 含启动、输入和收尾。逐图确认 pwd 指向受控「测 试」，stty size 依次从 26×82 到 37×103、26×82 到 37×103、38×103 到 36×103、39×103 到 37×103，sleep 20 经 Ctrl+C 后同一 shell 回显 427，[AutoTerm exit: 37] 可见，shell 消失，客户及宿主退出 0。
+- ok1、2、7、8 经 UI-281 对齐底锚和 d758db8 更新行快照，seq 1 90 位于底部，滚轮上翻后回底截图逐对同摘要，再执行 991。13.464、14.478、17.017、18.070s。ok3、4、9、10 私有 Fcitx5 拼音提交中文，拖选后 Ctrl+Shift+C，xsel 精确读回 1234。新 tab 新 PID 和不同 tty，777 回显，关后原 shell 回显 991，第二 shell 和 tty 消失，所属进程 fd 数回基线，线程总数有动态波动。22.591、23.595、26.181、27.483s。emojiV、VR、A、R 通过 Fcitx5 Ctrl+Shift+U 1f642 和回车，VT 含 🙂，10.269、11.460、13.859、14.923s。每次均关闭自有窗口、检查客户、宿主和子进程。旧选区高亮在后续输出后仍可能停在原屏幕坐标，未签跨输出选区跟随。
+- rj1～4 在 sleep 15 活跃时 WM_DELETE_WINDOW，作业 415272、415942、417324、418134 与 shell、tty 消失，7.884、9.131、11.596、12.740s，含关窗后 350ms 检查。另用 PR_SET_CHILD_SUBREAPER 检查退场。最初 jc 只收作业时发现探针收养了已退出的 shell，补齐 waitpid。ok5、6、11、12 探针观察二者均 SIGHUP 并完成收养回收，7.857、9.147、11.594、12.725s。未把探针回收写作应用主动 wait。真实窗口长流程分段核进程与内容，时长含启动、按键节拍与显式等帧。新增自动断言单项均小于 10 秒。
+
+| 平台与接收方 | 构建、启动和交互 | 安装、恢复、进程与重验条件 |
+|---|---|---|
+| spark_native · Spark aarch64 Linux X11 · AutoTerm、AutoUI | 上述版本的同源构建、PTY、AV 和未签名 A2R 开发包已验。私有 X11 四格实跑如上。物理首窗启动，交互首败，锁屏待验 | 未安装，未改系统，无安装恢复结果。原生桌面需已授权、解锁、空闲且与 NOTES-009 错峰，逐格核焦点、输入、交互和关窗，不读写用户剪贴板 |
+| aunix_ssh · Aunix x86_64 SSH · OS-102 V-09 | 同版本重建 x64 引擎与 ELF，核来源、依赖、bash/ash、PTY 和失败恢复。构建、启动、交互未验，进程与摘要为空 | 安装和恢复未验。等待对应 x64 环境，SSH 仅验非图形路径 |
+| windows_native · Windows x64 ConPTY · UI-278 | 同版本重建 DLL 与辅助程序，核配置、独立窗、RQ、Ctrl+C 和退出。本轮构建、启动、交互未验，进程与摘要为空 | 安装和恢复未验。由 Windows 本机补验同版 UI、语言生成器、终端与工具 |
+| aunix_wayland · Aunix x86_64 COSMIC · OS-102 V-07 | 同版 x64 整包与只读库，构建、启动、输入法、选中复制、四格交互未验，进程与摘要为空 | 待真实安装、采用与回滚环境，核前后版本、窗口所有者和清场。OS-100 Counter/Notes 不覆盖本品 |
+
+spark_weston、arm_guest 实验项未跑。换源码、锁、工具、库、包或显示后端均重验受影响格。异常时停本案客户与宿主，撤销开发覆盖，恢复先前验证过的同组程序与库，重启再核版本和映射。无可回退的 Linux 已安装包时保持未采用。未改 AutoOS gitlink，未认领 OS-100、B08 共同验收、五款或 S5b 总签。
+
 2026-12-20 · stage: work · 用户明确确认 TERM-029 r1（291b1eb177546bb60fcdbb40ad1c9678da12252d §1～8）并要求实施、验证、独立复审和本地归档。核 main 唯一独立树与 §4 一致。材料按 §5 登记，不占用其他计划。
 
 2026-12-20 · stage: new · PLAN-029 r1 · outcome: pass · next: 待委派方确认 §1～8 后 work。已授权查重、补建独立仓及立项，按委派要求呈示实施范围。未改产品代码、组合检出、计划计数器或外仓。尚未运行测试。
 
 ## 10. 待澄清事项
 
-实施确认已收到。Spark 执行人核 AutoShell ash（初查 PATH 与兄弟仓未见）、Fcitx5、解锁排期和包能力。缺真实依赖的格单独列出，依赖到位复验。共享框架改动按 §5 第 4 项另行界定。
+AutoShell 与 Fcitx5 已具备。T-05 待解锁空档补测或明确裁定私有 X11 的验收范围。PLAN-1410 的 Windows 门独立交接。
