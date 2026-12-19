@@ -9,10 +9,18 @@ use autoterm_core::PtySession;
 
 #[test]
 fn live_pty_output_reaches_grid() {
+    #[cfg(not(target_os = "linux"))]
     let mut session =
-        PtySession::spawn("cmd", ["/c", "echo", "hello_term_probe"], 80, 24)
-            .expect("spawn cmd");
+        PtySession::spawn("cmd", ["/c", "echo", "hello_term_probe"], 80, 24).expect("spawn cmd");
 
+    #[cfg(target_os = "linux")]
+    let mut session = PtySession::spawn(
+        "/bin/bash",
+        ["--noprofile", "--norc", "-c", "echo hello_term_probe"],
+        80,
+        24,
+    )
+    .expect("spawn bash");
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         session.drain();

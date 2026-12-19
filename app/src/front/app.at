@@ -38,6 +38,7 @@ widget App {
         // Tab 条数据(tick 刷新;活动 Tab 标签带 "● " 前缀)
         var tab_ids List<int> = []
         var tab_labels List<str> = []
+        var start_failed int = 0
         // scheme(0=classic-dark 1=light;按钮/快捷键循环)——PLAN-061 T-03 起
         // 由 dark_mode 派生（Init/SchemeToggle 同步），终端组件契约 prop
         // 形态不变；PTY/VT ANSI 调色 = 内容域豁免不映射。
@@ -224,6 +225,10 @@ widget App {
                 i = i + one
             }
             .tab_labels = labels
+            .start_failed = 0
+            if ntabs == 0 {
+                .start_failed = 1
+            }
             // rects 全量应用(nums 槽 k 基址 = 8+(k-1)*9;key = ss
             // [1+ntabs+k-1];px 换算 ‰→px 与旧逐槽 getter 等价)
             var kbase int = 1 + ntabs
@@ -500,14 +505,19 @@ widget App {
                 i = i + one
             }
             .tab_labels = labels
+            .start_failed = 0
+            if ntabs == 0 {
+                .start_failed = 1
+            }
             var kbase int = 1 + ntabs
+            // PTY geometry may change independently of the layout epoch.
+            .cols = ns[3]
+            .rows = ns[4]
             if geomChanged == 1 {
                 .clientW = ns[1]
                 .clientH = ns[2]
                 var ch int = ns[2] - .tabH - .statusH
                 .lastVer = ns[0]
-                .cols = ns[3]
-                .rows = ns[4]
                 // rects 直接索引(同 Init;ch 已在本块派生)
                 .slot1 = ns[9]
                 .key1 = ss[kbase + 0] + ""
@@ -1056,6 +1066,9 @@ widget App {
                 style: "relative w-full flex-1"
                 div {
                     style: "w-full h-full bg-background"
+                }
+                if .start_failed == 1 {
+                    text "终端启动失败。请检查引擎库、Shell 和工作目录，点击 + 重试。"
                 }
                 if .slot1 == 1 {
                     div {

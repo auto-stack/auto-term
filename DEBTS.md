@@ -16,7 +16,7 @@
 | 5 | 无滚动回滚 UI | — | **已清偿**:滚轮/PgUp/PgDn/键入回正/↑N(offset=171 回顶实证) | 滚动条可选 |
 | 6 | 无光标块/选中/IME | 键盘只回写 | **已清偿(004)**:选中三模式(拖选/双击词/三击行)+ 高亮(像素证据)+ copy-on-select + Ctrl+Shift+C/V/右键粘贴(剪贴板读回断言);IME 管线全通 + 自绘 preedit(像素证据);**残留:人工拼音清单待用户执行**(001 附录跑法) | 人工清单跑完即全关 |
 | 7 | Ctrl+C / 关闭语义 | 未验证 | 关闭已清偿(002);**已清偿(008)**:win32 直调立项并落地——`autoterm-ctrlc` 辅助进程 AttachConsole 后广播控制事件(`PtySession::interrupt()`,Break→C 双发),`cmd /c timeout` 5s 内真实中断门禁(`ctrl_event.rs`);稳定版 conhost 复测随事件注入失去必要性(不再依赖 0x03 翻译行为);008 待澄清#5 记录了"双发+残留缺口"形态的用户裁定项 | — |
-| 8 | 仅 Windows 基座 | 同 | 未动 | Linux/macOS 计划 |
+| 8 | 非 Windows 基座 | Linux ARM64 开发验证 | TERM-029 在 Spark 验证真实 PTY 和私有 X11 窗口 | 物理桌面复验、Aunix x64 安装与 macOS 仍分列 |
 | 9 | spike 无统一文档 | 同 | **已清偿**:crates/* 正式结构 + 001 设计文档 | — |
 | 10 | 颜色表硬编码 | 16 色/xterm256 内置 | **已清偿**:palette.rs 全 NamedColor 映射(Dim×8/Bright/Dim 前景,TDD) | 主题系统可选;选中色已清偿(005 `--selection-color`) |
 | 11 | IME over-the-spot 运行时覆盖层不落屏(新) | — | 004 实测:iced_winit main-events 相相位丢弃 `State::Updated{input_method}`(381 次请求埋点实证),redraw 相相位应用链在本机不出画面;已按裁定降级自绘(可用) | 升级 iced 版本时重试 `Enabled{preedit: Some}` 路线,成则删自绘 |

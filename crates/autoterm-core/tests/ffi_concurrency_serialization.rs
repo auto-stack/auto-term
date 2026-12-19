@@ -13,8 +13,13 @@ use std::ffi::CString;
 
 #[test]
 fn concurrent_ffi_on_one_handle_is_serialized_and_survives() {
-    let prog = CString::new("cmd.exe").unwrap();
-    let h = unsafe {
+    let prog = CString::new(if cfg!(target_os = "linux") {
+        "/bin/bash"
+    } else {
+        "cmd.exe"
+    })
+    .unwrap();
+    let h = {
         autoterm_core::autoterm_engine_spawn_ex(
             prog.as_ptr(),
             std::ptr::null(),
@@ -40,11 +45,15 @@ fn concurrent_ffi_on_one_handle_is_serialized_and_survives() {
                     let mut rows = [0i32; 64];
                     autoterm_core::autoterm_engine_take_dirty_rows(h, rows.as_mut_ptr(), 64);
                     // 读臂:读 snapshot 缓冲(修复前与替换臂悬垂竞态)。
-                    let mut buf = [0i8; 512];
+                    let mut buf = [0 as std::ffi::c_char; 512];
                     autoterm_core::autoterm_engine_row_text(h, 0, buf.as_mut_ptr(), 512);
                     let mut styles = [0u32; 1024];
                     autoterm_core::autoterm_engine_row_style(h, 0, styles.as_mut_ptr(), 1024);
-                    autoterm_core::autoterm_engine_cursor(h, rows.as_mut_ptr(), rows.as_mut_ptr().offset(1));
+                    autoterm_core::autoterm_engine_cursor(
+                        h,
+                        rows.as_mut_ptr(),
+                        rows.as_mut_ptr().offset(1),
+                    );
                     // 几何臂:网格重分配(014 几何随动面)。
                     autoterm_core::autoterm_engine_resize(h, 80, 24);
                     if t == 0 {
@@ -60,7 +69,7 @@ fn concurrent_ffi_on_one_handle_is_serialized_and_survives() {
         let rounds = w.join().expect("worker 线程不得 panic(堆破坏即 abort)");
         assert!(rounds > 0, "每 worker 都应完成若干轮");
     }
-    unsafe {
+    {
         autoterm_core::autoterm_engine_kill(h);
         autoterm_core::autoterm_engine_free(h);
     }

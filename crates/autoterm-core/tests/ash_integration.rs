@@ -241,6 +241,11 @@ fn ctrl_c_aborts_input_line() {
     let prompt_count = |s: &PtySession| {
         s.term.visible_lines().iter().filter(|l| is_prompt_line(l)).count()
     };
+    // The banner can appear before reedline installs raw mode on Linux.
+    #[cfg(target_os = "linux")]
+    wait_for(&mut s, Duration::from_secs(3), "交互提示符", |t| {
+        t.visible_lines().iter().any(is_prompt_line)
+    });
     s.write_input(b"echo should_not_run_123");
     wait_for(&mut s, Duration::from_secs(10), "已键入文本上屏", |t| {
         t.visible_lines()

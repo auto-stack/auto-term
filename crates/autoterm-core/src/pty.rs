@@ -15,9 +15,12 @@
 
 use std::ffi::OsStr;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -30,6 +33,11 @@ pub struct PtySession {
     /// 仿真核心(网格/回滚/颜色);公开供渲染层快照。
     pub term: TermSession,
     master: Box<dyn MasterPty + Send>,
+    status: Option<portable_pty::ExitStatus>,
+    #[cfg(target_os = "linux")]
+    reader: Option<thread::JoinHandle<()>>,
+    #[cfg(target_os = "linux")]
+    stopping: std::sync::Arc<std::sync::atomic::AtomicBool>,
     child: Option<Box<dyn Child + Send + Sync>>,
     /// 014:reader→drain **环形缓冲**(512 块 ≈ ≤8MB;满则丢最旧并计
     /// 数)——结构性内存上限,替代无界 mpsc(内存暴涨冲死系统的直接
@@ -82,6 +90,19 @@ impl PtySession {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
+        #[cfg(target_os = "linux")]
+        let cwd = {
+            // portable-pty otherwise silently substitutes HOME for both a
+            // missing and a nonexistent directory. Preserve host cwd explicitly.
+            let path = match cwd.filter(|p| !p.as_os_str().is_empty()) {
+                Some(dir) => dir.to_path_buf(),
+                None => std::env::current_dir().context("get terminal cwd")?,
+            };
+            anyhow::ensure!(path.is_dir(), "invalid terminal cwd: {}", path.display());
+            Some(path)
+        };
+        #[cfg(target_os = "linux")]
+        let cwd = cwd.as_deref();
         let pty_system = portable_pty::native_pty_system();
         let pair = pty_system
             .openpty(PtySize {
@@ -103,7 +124,13 @@ impl PtySession {
         cmd.env("TERM", "alacritty");
         cmd.env("COLORTERM", "truecolor");
 
-        let child = pair
+        #[cfg(target_os = "linux")]
+        let master_fd = pair.master.as_raw_fd().context("missing PTY master fd")?;
+        // Acquire fallible handles before launching the child. A failed dup
+        // must not strand a live shell without a session owner.
+        let reader = pair.master.try_clone_reader().context("take reader")?;
+        let writer = pair.master.take_writer().context("take writer")?;
+        let mut child = pair
             .slave
             .spawn_command(cmd)
             .with_context(|| format!("spawn {program} 失败"))?;
@@ -111,8 +138,6 @@ impl PtySession {
         // 从端句柄用后即弃:保留会阻止 EOF 传播。
         drop(pair.slave);
 
-        let reader = pair.master.try_clone_reader().context("take reader")?;
-        let writer = pair.master.take_writer().context("take writer")?;
         let master = pair.master;
 
         // 014:reader→drain 积压字节计数(reader 入账、drain 销账)。
@@ -133,50 +158,105 @@ impl PtySession {
         // 替换 spike 的 16ms 轮询)。发送端只活在 reader 线程——
         // 线程结束时通道断开,UI 侧订阅随之安静。
         let (tx_notify, notify_rx) = channel::<()>();
-        thread::spawn(move || {
-            let mut reader = reader;
-            let mut buf = [0u8; 16384];
-            // 014 积压上限:超过即暂停读取(ConPTY 管道天然反压 child)。
-            // 无界 channel 是 at-app.exe 内存暴涨冲死系统的直接路径
-            // (UI 线程卡住时 reader 独自堆积,GB/s 级);环是第二道兜底。
-            const BACKLOG_CAP: u64 = 8 * 1024 * 1024;
-            loop {
-                while reader_pending.load(std::sync::atomic::Ordering::Relaxed) > BACKLOG_CAP {
-                    reader_backpressured.store(true, std::sync::atomic::Ordering::Relaxed);
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                reader_backpressured.store(false, std::sync::atomic::Ordering::Relaxed);
-                match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => {
-                        reader_eof_writer.store(true, std::sync::atomic::Ordering::Relaxed);
-                        let _ = tx_notify.send(());
-                        break;
-                    }
-                    Ok(n) => {
-                        reader_pending.fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
-                        let chunk = buf[..n].to_vec();
-                        let evicted = if let Ok(mut r) = reader_ring.lock() {
-                            r.push(chunk)
-                        } else {
-                            None
-                        };
-                        if let Some(evicted) = evicted {
-                            reader_overflow_writer
-                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            // 014 记账修复:被挤块也要销账——否则 pending
-                            // 虚高累计越过上限,reader 永久反压休眠(假死)。
-                            reader_pending.fetch_sub(
-                                evicted.len() as u64,
-                                std::sync::atomic::Ordering::Relaxed,
-                            );
+        #[cfg(target_os = "linux")]
+        let stopping = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        #[cfg(target_os = "linux")]
+        let stop_reader = std::sync::Arc::clone(&stopping);
+        let reader_thread =
+            thread::Builder::new()
+                .name("autoterm-reader".into())
+                .spawn(move || {
+                    let mut reader = reader;
+                    let mut buf = [0u8; 16384];
+                    // 014 积压上限:超过即暂停读取(ConPTY 管道天然反压 child)。
+                    // 无界 channel 是 at-app.exe 内存暴涨冲死系统的直接路径
+                    // (UI 线程卡住时 reader 独自堆积,GB/s 级);环是第二道兜底。
+                    const BACKLOG_CAP: u64 = 8 * 1024 * 1024;
+                    loop {
+                        while reader_pending.load(std::sync::atomic::Ordering::Relaxed)
+                            > BACKLOG_CAP
+                        {
+                            #[cfg(target_os = "linux")]
+                            if stop_reader.load(std::sync::atomic::Ordering::Acquire) {
+                                return;
+                            }
+                            reader_backpressured.store(true, std::sync::atomic::Ordering::Relaxed);
+                            std::thread::sleep(std::time::Duration::from_millis(5));
                         }
-                        let _ = tx_notify.send(());
+                        reader_backpressured.store(false, std::sync::atomic::Ordering::Relaxed);
+                        #[cfg(target_os = "linux")]
+                        {
+                            if stop_reader.load(std::sync::atomic::Ordering::Acquire) {
+                                break;
+                            }
+                            // A descendant can retain the slave after the shell exits.
+                            // Poll the master so Drop can join even without EOF.
+                            let mut pfd = libc::pollfd {
+                                fd: master_fd,
+                                events: libc::POLLIN,
+                                revents: 0,
+                            };
+                            // SAFETY: Drop joins before closing master, and pfd is one live entry.
+                            let n = unsafe { libc::poll(&mut pfd, 1, 50) };
+                            if n == 0
+                                || (n < 0
+                                    && std::io::Error::last_os_error().kind()
+                                        == std::io::ErrorKind::Interrupted)
+                            {
+                                continue;
+                            }
+                            if n < 0 {
+                                break;
+                            }
+                        }
+                        match reader.read(&mut buf) {
+                            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                            Ok(0) | Err(_) => {
+                                reader_eof_writer.store(true, std::sync::atomic::Ordering::Relaxed);
+                                let _ = tx_notify.send(());
+                                break;
+                            }
+                            Ok(n) => {
+                                reader_pending
+                                    .fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
+                                let chunk = buf[..n].to_vec();
+                                let evicted = if let Ok(mut r) = reader_ring.lock() {
+                                    r.push(chunk)
+                                } else {
+                                    None
+                                };
+                                if let Some(evicted) = evicted {
+                                    reader_overflow_writer
+                                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                    // 014 记账修复:被挤块也要销账——否则 pending
+                                    // 虚高累计越过上限,reader 永久反压休眠(假死)。
+                                    reader_pending.fetch_sub(
+                                        evicted.len() as u64,
+                                        std::sync::atomic::Ordering::Relaxed,
+                                    );
+                                }
+                                let _ = tx_notify.send(());
+                            }
+                        }
                     }
-                }
+                });
+        let reader_thread = match reader_thread {
+            Ok(handle) => handle,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error).context("spawn terminal reader");
             }
-        });
+        };
+        #[cfg(not(target_os = "linux"))]
+        drop(reader_thread);
 
         Ok(Self {
+            status: None,
+            #[cfg(target_os = "linux")]
+            reader: Some(reader_thread),
+            #[cfg(target_os = "linux")]
+            stopping,
             term: TermSession::new(cols, rows),
             master,
             child: Some(child),
@@ -240,12 +320,14 @@ impl PtySession {
     /// reader→drain 之间的未消费积压字节(014 泄漏定位:正常应稳定在
     /// 单 tick 输出量级;若随时间无界增长 = 消费侧跟不上产出侧)。
     pub fn pending_bytes(&self) -> u64 {
-        self.pending_bytes.load(std::sync::atomic::Ordering::Relaxed)
+        self.pending_bytes
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// reader 是否处于反压暂停(积压超上限,暂停读 ConPTY;014 报警面)。
     pub fn backpressure_engaged(&self) -> bool {
-        self.backpressured.load(std::sync::atomic::Ordering::Relaxed)
+        self.backpressured
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// 014:被环挤掉的输出块数(溢出预警/取证;0 = 未溢出)。
@@ -335,8 +417,8 @@ impl PtySession {
         }
     }
 
-    /// 非 Windows 占位:与既有字节路径同语义(SIGINT/进程组归 Unix
-    /// 基座独立轨道)。
+    /// The tty line discipline dispatches VINTR to its foreground job.
+    /// A raw-mode program receives the byte itself.
     #[cfg(not(windows))]
     pub fn interrupt(&mut self) -> bool {
         self.write_input(&[0x03]);
@@ -345,6 +427,9 @@ impl PtySession {
 
     /// resize:先仿真核心后 ConPTY(spike 验证过的顺序)。
     pub fn resize(&mut self, cols: usize, rows: usize) {
+        if !(2..=u16::MAX as usize).contains(&cols) || !(1..=u16::MAX as usize).contains(&rows) {
+            return;
+        }
         self.term.resize(cols, rows);
         let _ = self.master.resize(PtySize {
             rows: rows as u16,
@@ -361,31 +446,54 @@ impl PtySession {
     /// 子进程是否确已退出(try_wait 轮询,不依赖 EOF——见模块头
     /// ConPTY 平台事实)。
     pub fn exited(&mut self) -> bool {
-        match self.child.as_mut() {
-            Some(child) => matches!(child.try_wait(), Ok(Some(_))),
-            None => true,
-        }
-    }
-
-    /// 终止子进程(幂等:对已退出进程不报错)。
-    pub fn kill(&mut self) {
         if let Some(child) = self.child.as_mut() {
-            let _ = child.kill();
+            if let Ok(Some(status)) = child.try_wait() {
+                self.reaped(status);
+            }
+        }
+        self.status.is_some()
+    }
+
+    fn reaped(&mut self, status: portable_pty::ExitStatus) {
+        self.status = Some(status);
+        self.child = None;
+        self.shell_pid = None;
+    }
+
+    /// Never signal an already reaped PID. portable-pty sends SIGHUP by
+    /// numeric PID on Unix, where a later child could reuse it.
+    pub fn kill(&mut self) {
+        if !self.exited() {
+            if let Some(child) = self.child.as_mut() {
+                let _ = child.kill();
+                self.exited();
+            }
         }
     }
 
-    /// 阻塞等待并回收退出状态。
     pub fn wait(&mut self) -> Result<portable_pty::ExitStatus> {
-        let child = self.child.as_mut().context("child already reaped")?;
-        child.wait().context("wait child")
+        if let Some(status) = &self.status {
+            return Ok(status.clone());
+        }
+        let child = self.child.as_mut().context("missing child")?;
+        let status = child.wait().context("wait child")?;
+        self.reaped(status.clone());
+        Ok(status)
     }
 }
 
 impl Drop for PtySession {
     fn drop(&mut self) {
         // 安全网:窗口关闭语义(T8)之外,任何析构路径都不留孤儿进程。
+        #[cfg(target_os = "linux")]
+        self.stopping
+            .store(true, std::sync::atomic::Ordering::Release);
         self.kill();
         let _ = self.wait();
+        #[cfg(target_os = "linux")]
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
     }
 }
 
@@ -415,9 +523,11 @@ fn resolve_helper_bin() -> Option<PathBuf> {
 #[cfg(windows)]
 fn resolve_helper_bin_from(exe: &Path) -> Option<PathBuf> {
     exe.parent().and_then(|dir| {
-        dir.ancestors()
-            .take(4)
-            .find_map(|d| d.join("autoterm-ctrlc.exe").is_file().then(|| d.join("autoterm-ctrlc.exe")))
+        dir.ancestors().take(4).find_map(|d| {
+            d.join("autoterm-ctrlc.exe")
+                .is_file()
+                .then(|| d.join("autoterm-ctrlc.exe"))
+        })
     })
 }
 

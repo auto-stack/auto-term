@@ -4,22 +4,31 @@
 //! at-gen/src/engine.rs(逐行同语义);a2r 对 `use auto.term` 的下降
 //! (`use crate::term::{…}`)由此闭合。快照缓存在 glue 侧,`engine_rows` 回读。
 //!
-//! DLL 解析顺序:AUTOTERM_ENGINE_DLL 环境变量 → exe 同目录(dist 布局)
+//! Linux: 绝对路径 AUTOTERM_ENGINE_DLL 或包内 lib/libautoterm_core.so。
+//! Windows DLL 解析顺序:AUTOTERM_ENGINE_DLL 环境变量 → exe 同目录(dist 布局)
 //! → exe 目录祖先逐级 target/debug(取 6 级)→ CWD 祖先逐级 target/debug
 //! (取 4 级;PLAN-653 T-02:dev 跑法 `auto run -r vue` 的 back exe 实落
 //! `<app>/rust-workspace/<name>-back` 的默认 target——CWD=app 目录,
 //! 仓根 target/debug(autoterm_core.dll 唯一常规落点)距 exe 目录 5 级
 //! 祖先,旧 take(4) 链恒落空 → 首 tick panic;CWD 链两级内命中)。
 
+// Linux rust-ui packages expose the split runtime crates directly.
+#[cfg(target_os = "linux")]
+use auto_host_runtime::host_runtime::storage;
+#[cfg(not(target_os = "linux"))]
+use auto_lang::vm::ffi::stdlib as storage;
+#[cfg(target_os = "linux")]
+use auto_ui_runtime as auto_lang;
 use libloading::Library;
-use std::ffi::{c_char, c_int, CStr, CString};
+use std::ffi::{c_char, c_int, CString};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
 
-static LIB: OnceLock<Library> = OnceLock::new();
+static LIB: OnceLock<Option<Library>> = OnceLock::new();
 static NEXT_HANDLE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
 type SnapMap = std::collections::HashMap<i64, Vec<String>>;
-static SNAPSHOTS: std::sync::LazyLock<Mutex<SnapMap>> = std::sync::LazyLock::new(|| Mutex::new(SnapMap::new()));
+static SNAPSHOTS: std::sync::LazyLock<Mutex<SnapMap>> =
+    std::sync::LazyLock::new(|| Mutex::new(SnapMap::new()));
 
 // PLAN-018 D3 per-handle 会话态(014 的进程级单例 CURSOR/VIEWPORT/
 // BACKLOG_STATE 全部入表——多 Pane 光标/几何/积压互不串线):
@@ -37,7 +46,10 @@ struct SessionState {
 static HANDLES: OnceLock<Mutex<std::collections::HashMap<i64, SessionState>>> = OnceLock::new();
 
 fn handles() -> std::sync::MutexGuard<'static, std::collections::HashMap<i64, SessionState>> {
-    HANDLES.get_or_init(|| Mutex::new(std::collections::HashMap::new())).lock().unwrap()
+    HANDLES
+        .get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+        .lock()
+        .unwrap()
 }
 
 fn ptr_of(handle: i64) -> *mut core::ffi::c_void {
@@ -57,7 +69,11 @@ fn viewport_of(handle: i64) -> (i64, i64) {
 // 014 追踪(AUTO_TERM_TRACE=1 开启):热路径计数,每 N 次限频输出。
 static TRACE: OnceLock<bool> = OnceLock::new();
 fn trace_on() -> bool {
-    *TRACE.get_or_init(|| std::env::var("AUTO_TERM_TRACE").map(|v| v == "1").unwrap_or(false))
+    *TRACE.get_or_init(|| {
+        std::env::var("AUTO_TERM_TRACE")
+            .map(|v| v == "1")
+            .unwrap_or(false)
+    })
 }
 static FEED_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static FEED_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -75,7 +91,9 @@ const BACKLOG_CLEAR_BYTES: i32 = 512 * 1024;
 /// 解除告警态。
 fn check_backlog(handle: i64, pending_bytes: i32) {
     let mut handles = handles();
-    let Some(st) = handles.get_mut(&handle) else { return };
+    let Some(st) = handles.get_mut(&handle) else {
+        return;
+    };
     let (active, count) = st.backlog;
     if !active && pending_bytes >= BACKLOG_WARN_BYTES {
         st.backlog = (true, count + 1);
@@ -93,7 +111,10 @@ fn check_backlog(handle: i64, pending_bytes: i32) {
 /// 单调毫秒钟(丢帧预警限频用)。
 fn mono_ms() -> u64 {
     static START: OnceLock<std::time::Instant> = OnceLock::new();
-    START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
 }
 
 /// 环逐出(丢帧)预警:溢出计数增长即 stderr 留痕(限频 1s,洪峰不刷屏)
@@ -131,7 +152,11 @@ static FFI_INFLIGHT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64
 static FFI_T0: OnceLock<std::time::Instant> = OnceLock::new();
 
 fn ffi_trace_on() -> bool {
-    *FFI_TRACE.get_or_init(|| std::env::var("AUTO_FFI_TRACE").map(|v| v == "1").unwrap_or(false))
+    *FFI_TRACE.get_or_init(|| {
+        std::env::var("AUTO_FFI_TRACE")
+            .map(|v| v == "1")
+            .unwrap_or(false)
+    })
 }
 
 /// 入站/出站配对守卫:早退路径 Drop 兜底,进位计数不漂。行缓冲整行
@@ -150,19 +175,32 @@ fn ffi_line(buf: &str) {
 impl FfiGuard {
     fn enter(op: &'static str, handle: i64) -> FfiGuard {
         if !ffi_trace_on() {
-            return FfiGuard { op, handle, seq: None };
+            return FfiGuard {
+                op,
+                handle,
+                seq: None,
+            };
         }
         let seq = FFI_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         let inflight = FFI_INFLIGHT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        let t = FFI_T0.get_or_init(std::time::Instant::now).elapsed().as_micros();
+        let t = FFI_T0
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_micros();
         let tid = format!("{:?}", std::thread::current().id());
         let mut b = String::with_capacity(128);
         if inflight > 1 {
             b.push_str(&format!("[FFI_OVERLAP] t={t}us seq={seq} tid={tid} op={op} h={handle} inflight={inflight}\n"));
         }
-        b.push_str(&format!("[FFI_ENTER] t={t}us seq={seq} tid={tid} op={op} h={handle}\n"));
+        b.push_str(&format!(
+            "[FFI_ENTER] t={t}us seq={seq} tid={tid} op={op} h={handle}\n"
+        ));
         ffi_line(&b);
-        FfiGuard { op, handle, seq: Some(seq) }
+        FfiGuard {
+            op,
+            handle,
+            seq: Some(seq),
+        }
     }
 }
 
@@ -170,9 +208,15 @@ impl Drop for FfiGuard {
     fn drop(&mut self) {
         let Some(seq) = self.seq else { return };
         let inflight = FFI_INFLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed) - 1;
-        let t = FFI_T0.get_or_init(std::time::Instant::now).elapsed().as_micros();
+        let t = FFI_T0
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_micros();
         let tid = format!("{:?}", std::thread::current().id());
-        ffi_line(&format!("[FFI_EXIT] t={t}us seq={seq} tid={tid} op={} h={} inflight_left={inflight}\n", self.op, self.handle));
+        ffi_line(&format!(
+            "[FFI_EXIT] t={t}us seq={seq} tid={tid} op={} h={} inflight_left={inflight}\n",
+            self.op, self.handle
+        ));
     }
 }
 
@@ -206,40 +250,91 @@ fn load_palettes_once(lib: &Library) {
     });
 }
 
+// Only handles created by spawn_inner can reach this accessor.
 fn lib() -> &'static Library {
-    LIB.get_or_init(|| {
-        // 解析顺序:env → exe 目录同目录(003 §5 dist 布局:三件套同
-        // 目录分发,PLAN-011 T2)→ exe 目录祖先 target/debug(6 级)→
-        // CWD 祖先 target/debug(4 级;PLAN-653 T-02,理由见模块注释)。
-        let mut candidates: Vec<std::path::PathBuf> = Vec::new();
-        if let Ok(p) = std::env::var("AUTOTERM_ENGINE_DLL") {
-            candidates.push(std::path::PathBuf::from(p));
-        }
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(dir) = exe.parent() {
-                candidates.push(dir.join("autoterm_core.dll"));
-                for anc in dir.ancestors().take(6) {
-                    candidates.push(anc.join("target/debug/autoterm_core.dll"));
-                }
-            }
-        }
-        if let Ok(cwd) = std::env::current_dir() {
-            for anc in cwd.ancestors().take(4) {
+    LIB.get()
+        .and_then(Option::as_ref)
+        .expect("live terminal without engine")
+}
+
+#[cfg(target_os = "linux")]
+fn engine_path() -> Option<std::path::PathBuf> {
+    // An explicit bad override must not fall through to an unrelated library.
+    if let Some(path) = std::env::var_os("AUTOTERM_ENGINE_DLL") {
+        let path = std::path::PathBuf::from(path);
+        return path.is_absolute().then_some(path);
+    }
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.parent()?.join("lib/libautoterm_core.so"))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn engine_path() -> Option<std::path::PathBuf> {
+    // 解析顺序:env → exe 目录同目录(003 §5 dist 布局:三件套同
+    // 目录分发,PLAN-011 T2)→ exe 目录祖先 target/debug(6 级)→
+    // CWD 祖先 target/debug(4 级;PLAN-653 T-02,理由见模块注释)。
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(p) = std::env::var("AUTOTERM_ENGINE_DLL") {
+        candidates.push(std::path::PathBuf::from(p));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("autoterm_core.dll"));
+            for anc in dir.ancestors().take(6) {
                 candidates.push(anc.join("target/debug/autoterm_core.dll"));
             }
         }
-        let path = candidates
-            .into_iter()
-            .find(|p| p.is_file())
-            .expect("autoterm_core.dll 未找到(先 cargo build -p autoterm-core,或设 AUTOTERM_ENGINE_DLL)");
-        // 014:无条件留痕加载路径(一次性)——现场实测踩坑:exe 同目录
-        // 常驻 11:35 旧 DLL(无 pending/反压导出),新 guard 从未真正上机,
-        // 爆炸复发即源于此。日志里这行 = 当次运行真正生效的引擎。
-        eprintln!("[term-dll] 加载引擎: {}", path.display());
-        let lib = unsafe { Library::new(&path) }.expect("autoterm_core.dll 加载失败");
-        load_palettes_once(&lib);
-        lib
-    })
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for anc in cwd.ancestors().take(4) {
+            candidates.push(anc.join("target/debug/autoterm_core.dll"));
+        }
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+fn load_engine() -> Option<Library> {
+    let Some(path) = engine_path() else {
+        eprintln!("[term-engine] no engine path, expected absolute AUTOTERM_ENGINE_DLL");
+        return None;
+    };
+    // SAFETY: only an explicitly selected or deployed native engine is trusted.
+    let lib = match unsafe { Library::new(&path) } {
+        Ok(lib) => lib,
+        Err(err) => {
+            eprintln!("[term-engine] cannot load {}: {err}", path.display());
+            return None;
+        }
+    };
+    #[cfg(target_os = "linux")]
+    for name in [
+        "spawn",
+        "spawn_ex",
+        "free",
+        "feed_ready",
+        "take_dirty_rows",
+        "row_text",
+        "row_style",
+        "cursor",
+        "scroll",
+        "scroll_offset",
+        "history",
+        "resize",
+        "write_input",
+        "interrupt",
+        "is_exited",
+        "pending_bytes",
+    ] {
+        let symbol = format!("autoterm_engine_{name}");
+        // Only test for presence. The call sites use their exact C signatures.
+        if unsafe { lib.get::<*const ()>(symbol.as_bytes()) }.is_err() {
+            eprintln!("[term-engine] missing {symbol} in {}", path.display());
+            return None;
+        }
+    }
+    eprintln!("[term-engine] loaded {}", path.display());
+    load_palettes_once(&lib);
+    Some(lib)
 }
 
 fn snapshots() -> std::sync::MutexGuard<'static, SnapMap> {
@@ -274,7 +369,10 @@ pub fn config_profiles() -> Vec<String> {
 
 /// default_profile 名(未声明/未命中 = "")。
 pub fn config_default_profile() -> String {
-    config().default_profile().map(|p| p.name.clone()).unwrap_or_default()
+    config()
+        .default_profile()
+        .map(|p| p.name.clone())
+        .unwrap_or_default()
 }
 
 /// profile 表记录面("name|commandline|cwd";HTTP 契约 /api/term/profiles)。
@@ -315,7 +413,6 @@ pub fn config_spawn_cwd(profile: &str) -> String {
         .unwrap_or_default()
 }
 
-
 /// spawn(缺省 shell = COMSPEC/cmd);返回句柄(0 = 失败)。
 /// PLAN-018 D3:会话态入 per-handle SessionState(光标/视口/积压)。
 pub fn engine_spawn(cols: i64, rows: i64) -> i64 {
@@ -332,14 +429,28 @@ pub fn engine_spawn(cols: i64, rows: i64) -> i64 {
 
 /// PLAN-018 D3 SpawnSpec:engine_spawn_ex(program/argv/cwd/几何)——
 /// argv 逐项透传(空 = 无参);cwd 空 = 继承宿主。旧 engine_spawn 原样。
-pub fn engine_spawn_ex(program: &str, argv: Vec<String>, cwd: &str, cols: i64, rows: i64) -> i64 {
+pub fn engine_spawn_ex(
+    program: impl AsRef<str>,
+    argv: Vec<String>,
+    cwd: impl AsRef<str>,
+    cols: i64,
+    rows: i64,
+) -> i64 {
+    let (program, cwd) = (program.as_ref(), cwd.as_ref());
     let c_prog = match CString::new(program) {
         Ok(s) => s,
         Err(_) => return 0,
     };
-    let c_args: Vec<CString> = argv.iter().filter_map(|a| CString::new(a.as_str()).ok()).collect();
+    let c_args: Vec<CString> = argv
+        .iter()
+        .filter_map(|a| CString::new(a.as_str()).ok())
+        .collect();
     let c_argv: Vec<*const c_char> = c_args.iter().map(|a| a.as_ptr()).collect();
-    let c_cwd = if cwd.is_empty() { None } else { CString::new(cwd).ok() };
+    let c_cwd = if cwd.is_empty() {
+        None
+    } else {
+        CString::new(cwd).ok()
+    };
     spawn_inner(
         |lib| unsafe {
             let spawn_ex: libloading::Symbol<
@@ -357,9 +468,16 @@ pub fn engine_spawn_ex(program: &str, argv: Vec<String>, cwd: &str, cols: i64, r
             };
             spawn_ex(
                 c_prog.as_ptr(),
-                if c_argv.is_empty() { std::ptr::null() } else { c_argv.as_ptr() },
+                if c_argv.is_empty() {
+                    std::ptr::null()
+                } else {
+                    c_argv.as_ptr()
+                },
                 c_argv.len() as c_int,
-                c_cwd.as_ref().map(|c| c.as_ptr()).unwrap_or(std::ptr::null()),
+                c_cwd
+                    .as_ref()
+                    .map(|c| c.as_ptr())
+                    .unwrap_or(std::ptr::null()),
                 cols as c_int,
                 rows as c_int,
             )
@@ -385,13 +503,17 @@ where
 {
     // 014 内存哨兵:注册冻结挂钩——超限时挂起 shell 子进程,掐断产出侧
     // (只丢消息拦不住非消息线程的增长)。幂等;未启哨兵阈值时无副作用。
+    #[cfg(windows)]
     auto_lang::ui::mem_guard::set_freeze_hook(Box::new(move || {
         for h in handles().keys().copied().collect::<Vec<i64>>() {
             engine_suspend_child(h);
         }
     }));
     let _ffi = FfiGuard::enter("spawn", 0);
-    let h = spawn_call(lib());
+    let Some(engine) = LIB.get_or_init(load_engine).as_ref() else {
+        return 0;
+    };
+    let h = spawn_call(engine);
     if h.is_null() {
         return 0;
     }
@@ -400,7 +522,12 @@ where
     // round-trip 进 i64 句柄,故 glue 侧持 SessionState 表。
     handles().insert(
         handle,
-        SessionState { raw: h as i64, cursor: (0, 0), viewport: geom, backlog: (false, 0) },
+        SessionState {
+            raw: h as i64,
+            cursor: (0, 0),
+            viewport: geom,
+            backlog: (false, 0),
+        },
     );
     handle
 }
@@ -445,7 +572,8 @@ pub fn engine_pump_input(handle: i64) -> i64 {
 /// PLAN-018 D3 定向泵:只排空 `key` terminal 的队列并裸写该柄——
 /// 多 Pane 键入互不串线(缺 key = 0,no-op)。面名对齐 stdlib
 /// auto.term 的 engine_pump_for(VM shim 同名)。
-pub fn engine_pump_for(handle: i64, key: &str) -> i64 {
+pub fn engine_pump_for(handle: i64, key: impl AsRef<str>) -> i64 {
+    let key = key.as_ref();
     let keys = match auto_lang::ui::terminal::terminal_core(key) {
         Some(core) => auto_lang::ui::terminal::terminal_drain_inputs_for(core),
         None => Vec::new(),
@@ -482,19 +610,14 @@ fn publish_history_for(handle: i64, key: &str) {
             };
         (hist(h).max(0) as i64, off(h).max(0) as i64)
     };
-    let mut last = LAST.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+    let mut last = LAST
+        .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
         .lock()
         .unwrap();
     if last.get(key).copied() != Some((hist, off)) {
         last.insert(key.to_string(), (hist, off));
-        auto_lang::vm::ffi::stdlib::storage_host_publish(
-            &format!("vm.term_hist.{key}"),
-            hist.to_string(),
-        );
-        auto_lang::vm::ffi::stdlib::storage_host_publish(
-            &format!("vm.term_off.{key}"),
-            off.to_string(),
-        );
+        storage::storage_host_publish(&format!("vm.term_hist.{key}"), hist.to_string());
+        storage::storage_host_publish(&format!("vm.term_off.{key}"), off.to_string());
     }
 }
 
@@ -531,7 +654,8 @@ pub fn engine_apply_resize(handle: i64) -> i64 {
 }
 
 /// PLAN-018 D3 定向几何泵:只消费 `key` terminal 的待定请求。
-pub fn engine_apply_resize_for(handle: i64, key: &str) -> i64 {
+pub fn engine_apply_resize_for(handle: i64, key: impl AsRef<str>) -> i64 {
+    let key = key.as_ref();
     let Some(core) = auto_lang::ui::terminal::terminal_core(key) else {
         return 0;
     };
@@ -597,7 +721,7 @@ pub fn window_height() -> i64 {
 /// PLAN-028:storage 新鲜读取 + 整数化(>0 才算存值;分体轨前端发布
 /// 形态 = 十进制字符串)。
 fn stored_client_size(key: &str) -> Option<i64> {
-    let raw = auto_lang::vm::ffi::stdlib::storage_host_read_fresh(key)?;
+    let raw = storage::storage_host_read_fresh(key)?;
     let v = raw.trim().parse::<i64>().ok()?;
     if v > 0 {
         Some(v)
@@ -615,8 +739,7 @@ pub fn engine_pend_resize_geom(key: &str, geom: &str) -> i64 {
     let Some((cols_s, rows_s)) = geom.split_once('x') else {
         return 0;
     };
-    let (Ok(cols), Ok(rows)) = (cols_s.trim().parse::<u16>(), rows_s.trim().parse::<u16>())
-    else {
+    let (Ok(cols), Ok(rows)) = (cols_s.trim().parse::<u16>(), rows_s.trim().parse::<u16>()) else {
         return 0;
     };
     if cols < auto_lang::ui::terminal::MIN_RESIZE_COLS
@@ -657,7 +780,8 @@ pub fn engine_feed_snapshot(handle: i64) {
 
 /// PLAN-018 D3 定向变体:样式旁路只投喂 `key` 对应的 terminal(缺 key
 /// = 不上屏,快照文本面照常)。
-pub fn engine_rows_for(handle: i64, key: &str) -> Vec<String> {
+pub fn engine_rows_for(handle: i64, key: impl AsRef<str>) -> Vec<String> {
+    let key = key.as_ref();
     publish_history_for(handle, key);
     feed_snapshot_inner(handle, FeedTarget::Key(key));
     snapshots().get(&handle).cloned().unwrap_or_default()
@@ -733,9 +857,8 @@ fn prefetch_window(
         return;
     }
     unsafe {
-        let scroll: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void, c_int),
-        > = lib().get(b"autoterm_engine_scroll\0").unwrap();
+        let scroll: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void, c_int)> =
+            lib().get(b"autoterm_engine_scroll\0").unwrap();
         // 上方预取(滚轮回滚方向):offset +n → 行 r ∈ [0, n) 的绝对行
         // = anchor − n + r ∈ [anchor − n, anchor)。
         let n_up = N.min(hist - off).min(rows);
@@ -785,9 +908,8 @@ fn feed_snapshot_inner(handle: i64, target: FeedTarget<'_>) {
     // window_store 用;All 广播臂恒 None)。
     let mut anchor_opt: Option<i64> = None;
     unsafe {
-        let feed: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int,
-        > = lib().get(b"autoterm_engine_feed_ready\0").unwrap();
+        let feed: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int> =
+            lib().get(b"autoterm_engine_feed_ready\0").unwrap();
         feed(h);
         // PLAN-019 滚轮回灌:widget 滚轮队列 → 引擎 display_offset(排水先于
         // 损伤重采;仅 Key 侧带,All 广播无 key 不重复排水)。
@@ -854,9 +976,8 @@ fn feed_snapshot_inner(handle: i64, target: FeedTarget<'_>) {
         // 旁路上色)。PLAN-025 T-03:视口行同步收集,拍尾入 window_store
         // (绝对 id 寻址,与预取行合流)。
         // 014 泄漏定位:reader→drain 积压字节(暴涨时此项无界增长即坐实)。
-        let pending: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int,
-        > = lib().get(b"autoterm_engine_pending_bytes\0").unwrap();
+        let pending: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int> =
+            lib().get(b"autoterm_engine_pending_bytes\0").unwrap();
         let pending_bytes = pending(h);
         // 014 报警面:越线检测(feed 拍频即检测频率,无需另起线程)。
         check_backlog(handle, pending_bytes);
@@ -897,7 +1018,8 @@ fn feed_snapshot_inner(handle: i64, target: FeedTarget<'_>) {
         snapshots().insert(handle, lines);
         if trace_on() {
             let calls = FEED_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
-            let bytes = FEED_BYTES.fetch_add(fed_bytes as u64, Ordering::Relaxed) + fed_bytes as u64;
+            let bytes =
+                FEED_BYTES.fetch_add(fed_bytes as u64, Ordering::Relaxed) + fed_bytes as u64;
             let _ = fed_rows;
             if calls % 100 == 0 {
                 eprintln!(
@@ -937,9 +1059,8 @@ pub fn engine_backlog_pending_mb(handle: i64) -> i64 {
         return 0;
     }
     unsafe {
-        let pending: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int,
-        > = lib().get(b"autoterm_engine_pending_bytes\0").unwrap();
+        let pending: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int> =
+            lib().get(b"autoterm_engine_pending_bytes\0").unwrap();
         (pending(h).max(0) as i64) / (1024 * 1024)
     }
 }
@@ -952,12 +1073,11 @@ pub fn engine_backlog_paused(handle: i64) -> i64 {
         return 0;
     }
     unsafe {
-        let paused: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int,
-        > = match lib().get(b"autoterm_engine_backlog_paused\0") {
-            Ok(s) => s,
-            Err(_) => return 0,
-        };
+        let paused: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int> =
+            match lib().get(b"autoterm_engine_backlog_paused\0") {
+                Ok(s) => s,
+                Err(_) => return 0,
+            };
         paused(h) as i64
     }
 }
@@ -965,7 +1085,9 @@ pub fn engine_backlog_paused(handle: i64) -> i64 {
 /// 取走自上次调用以来的积压报警次数(上升沿,take 语义;per-handle D3)。
 pub fn engine_backlog_take_alerts(handle: i64) -> i64 {
     let mut handles = handles();
-    let Some(st) = handles.get_mut(&handle) else { return 0 };
+    let Some(st) = handles.get_mut(&handle) else {
+        return 0;
+    };
     let taken = st.backlog.1;
     st.backlog.1 = 0;
     taken
@@ -978,32 +1100,35 @@ pub fn engine_backlog_dropped(handle: i64) -> i64 {
         return 0;
     }
     unsafe {
-        let dropped: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int,
-        > = match lib().get(b"autoterm_engine_overflow_count\0") {
-            Ok(s) => s,
-            Err(_) => return 0,
-        };
+        let dropped: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int> =
+            match lib().get(b"autoterm_engine_overflow_count\0") {
+                Ok(s) => s,
+                Err(_) => return 0,
+            };
         dropped(h).max(0) as i64
     }
 }
 
 // ── 014 内存哨兵冻结挂钩:挂起/恢复 shell 子进程(掐断产出侧)──────
 
+#[cfg(windows)]
 #[link(name = "Kernel32")]
 extern "system" {
     fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut core::ffi::c_void;
     fn CloseHandle(handle: *mut core::ffi::c_void) -> i32;
 }
+#[cfg(windows)]
 #[link(name = "ntdll")]
 extern "system" {
     fn NtSuspendProcess(process: *mut core::ffi::c_void) -> i32;
     fn NtResumeProcess(process: *mut core::ffi::c_void) -> i32;
 }
 
+#[cfg(windows)]
 const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
 
 /// 取 shell 子进程 PID(空句柄/缺席 → None)。
+#[cfg(windows)]
 fn engine_shell_pid(handle: i64) -> Option<u32> {
     let h = ptr_of(handle);
     if h.is_null() {
@@ -1013,29 +1138,42 @@ fn engine_shell_pid(handle: i64) -> Option<u32> {
         let pid: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int> =
             lib().get(b"autoterm_engine_shell_pid\0").unwrap();
         let v = pid(h);
-        if v > 0 { Some(v as u32) } else { None }
+        if v > 0 {
+            Some(v as u32)
+        } else {
+            None
+        }
     }
 }
 
 /// 挂起/恢复 shell 子进程(NtSuspend/NtResume;哨兵冻结用)。
+#[cfg(windows)]
 fn set_child_suspended(handle: i64, suspend: bool) -> bool {
-    let Some(pid) = engine_shell_pid(handle) else { return false };
+    let Some(pid) = engine_shell_pid(handle) else {
+        return false;
+    };
     unsafe {
         let proc = OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid);
         if proc.is_null() {
             return false;
         }
-        let ok = if suspend { NtSuspendProcess(proc) } else { NtResumeProcess(proc) };
+        let ok = if suspend {
+            NtSuspendProcess(proc)
+        } else {
+            NtResumeProcess(proc)
+        };
         CloseHandle(proc);
         ok >= 0
     }
 }
 
+#[cfg(windows)]
 pub fn engine_suspend_child(handle: i64) -> bool {
     set_child_suspended(handle, true)
 }
 
 #[allow(dead_code)]
+#[cfg(windows)]
 pub fn engine_resume_child(handle: i64) -> bool {
     set_child_suspended(handle, false)
 }
@@ -1070,9 +1208,8 @@ pub fn engine_resize(handle: i64, cols: i64, rows: i64) {
         return;
     }
     unsafe {
-        let resize: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void, c_int, c_int),
-        > = lib().get(b"autoterm_engine_resize\0").unwrap();
+        let resize: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void, c_int, c_int)> =
+            lib().get(b"autoterm_engine_resize\0").unwrap();
         resize(h, cols as c_int, rows as c_int);
     }
 }
@@ -1083,9 +1220,8 @@ pub fn engine_interrupt(handle: i64) -> i64 {
         return -1;
     }
     unsafe {
-        let interrupt: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int,
-        > = lib().get(b"autoterm_engine_interrupt\0").unwrap();
+        let interrupt: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int> =
+            lib().get(b"autoterm_engine_interrupt\0").unwrap();
         interrupt(h) as i64
     }
 }
@@ -1110,9 +1246,8 @@ pub fn engine_is_exited(handle: i64) -> bool {
         return true;
     }
     unsafe {
-        let exited: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int,
-        > = lib().get(b"autoterm_engine_is_exited\0").unwrap();
+        let exited: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int> =
+            lib().get(b"autoterm_engine_is_exited\0").unwrap();
         exited(h) == 1
     }
 }
@@ -1124,9 +1259,8 @@ pub fn engine_free(handle: i64) {
         return;
     }
     unsafe {
-        let free: libloading::Symbol<
-            unsafe extern "C" fn(*mut core::ffi::c_void),
-        > = lib().get(b"autoterm_engine_free\0").unwrap();
+        let free: libloading::Symbol<unsafe extern "C" fn(*mut core::ffi::c_void)> =
+            lib().get(b"autoterm_engine_free\0").unwrap();
         free(h);
     }
     handles().remove(&handle);

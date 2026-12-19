@@ -11,10 +11,18 @@ use autoterm_core::PtySession;
 
 #[test]
 fn spawn_output_exit_kill_wait() {
-    let mut session =
-        PtySession::spawn("cmd", ["/c", "echo", "x"], 80, 24).expect("spawn cmd");
+    #[cfg(not(target_os = "linux"))]
+    let mut session = PtySession::spawn("cmd", ["/c", "echo", "x"], 80, 24).expect("spawn cmd");
 
     // 输出到达网格(echo x 输出即结束,不等 EOF——ConPTY 不发)
+    #[cfg(target_os = "linux")]
+    let mut session = PtySession::spawn(
+        "/bin/bash",
+        ["--noprofile", "--norc", "-c", "echo x"],
+        80,
+        24,
+    )
+    .expect("spawn bash");
     let deadline = Instant::now() + Duration::from_secs(15);
     let text = loop {
         session.drain();
@@ -35,6 +43,7 @@ fn spawn_output_exit_kill_wait() {
     }
     // ConPTY 平台事实:会话持活期间 EOF 不来(若将来来了,此断言失败
     // 说明平台行为变化,需回看 docs/designs/001 的生命周期模型)
+    #[cfg(not(target_os = "linux"))]
     assert!(!session.eof(), "ConPTY 持活期间不应有 EOF");
 
     // kill + wait 拿到退出状态(kill 幂等,对已退出进程不炸)

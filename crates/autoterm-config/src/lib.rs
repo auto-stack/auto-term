@@ -1,7 +1,7 @@
 //! PLAN-025 B 部:AutoTerm 配置文件——默认 shell 与 profiles。
 //!
 //! 契约(docs/specs/app-unified-entry.md SD-02):
-//! - 位置:`AUTOTERM_CONFIG` 环境变量覆盖路径 → 缺省 exe 同目录
+//! - 位置:`AUTOTERM_CONFIG` 环境变量覆盖路径 → Linux 用 XDG，其他平台用 exe 同目录
 //!   `config.toml`(三件套同目录分发契约,003 §5);
 //! - Schema V1(TOML):
 //!
@@ -24,8 +24,7 @@
 //! - spawn 参数化经既有 SpawnSpec(`engine_spawn_ex` program/argv/cwd),
 //!   `ctrl_c_mode` V1 不进 schema(PLAN-025 §10.3 DEBT)。
 //!
-//! 依赖纪律:仅 autoterm-ui CLI 与 app-back 消费;autoterm-core 零依赖
-//! 面不动(AC-07)。
+//! Linux 引擎和侧车复用同一份解析器。
 
 use std::path::{Path, PathBuf};
 
@@ -58,7 +57,7 @@ pub struct SpawnSpec {
 }
 
 impl Config {
-    /// 按默认搜索路径加载(AUTOTERM_CONFIG → exe 同目录;缺文件/损坏
+    /// 按默认搜索路径加载(AUTOTERM_CONFIG → 平台缺省;缺文件/损坏
     /// = 空配置)。
     pub fn load_default() -> Config {
         match default_path() {
@@ -83,7 +82,7 @@ impl Config {
             Ok(v) => v,
             Err(e) => {
                 eprintln!(
-                    "[autoterm-config] ⚠ 配置解析失败,忽略全部 profiles(回落 COMSPEC):{e}"
+                    "[autoterm-config] ⚠ 配置解析失败,忽略全部 profiles(回落系统缺省 shell):{e}"
                 );
                 return Config::default();
             }
@@ -98,9 +97,7 @@ impl Config {
                 let name = item.get("name").and_then(|v| v.as_str());
                 let commandline = item.get("commandline").and_then(|v| v.as_str());
                 let (Some(name), Some(commandline)) = (name, commandline) else {
-                    eprintln!(
-                        "[autoterm-config] ⚠ profiles[{i}] 缺 name/commandline,跳过该条"
-                    );
+                    eprintln!("[autoterm-config] ⚠ profiles[{i}] 缺 name/commandline,跳过该条");
                     continue;
                 };
                 let starting_directory = item
@@ -127,12 +124,13 @@ impl Config {
         }
         if let Some(ref d) = default_profile {
             if !profiles.iter().any(|p| p.name == *d) {
-                eprintln!(
-                    "[autoterm-config] ⚠ default_profile \"{d}\" 未命中任何 profile,忽略"
-                );
+                eprintln!("[autoterm-config] ⚠ default_profile \"{d}\" 未命中任何 profile,忽略");
             }
         }
-        Config { default_profile_name: default_profile, profiles }
+        Config {
+            default_profile_name: default_profile,
+            profiles,
+        }
     }
 
     /// 按名取 profile。
@@ -143,7 +141,9 @@ impl Config {
     /// 缺省 profile(default_profile 键;未声明/未命中 = None,消费方
     /// 回落 COMSPEC)。
     pub fn default_profile(&self) -> Option<&Profile> {
-        self.default_profile_name.as_deref().and_then(|n| self.profile(n))
+        self.default_profile_name
+            .as_deref()
+            .and_then(|n| self.profile(n))
     }
 
     /// profile → spawn 三元组(program/argv/cwd)。
@@ -185,7 +185,7 @@ impl Config {
     }
 }
 
-/// 配置搜索路径:AUTOTERM_CONFIG(非空)→ exe 同目录 config.toml。
+/// 配置搜索路径:AUTOTERM_CONFIG(非空)→ Linux XDG 或其他平台的 exe 同目录。
 /// exe 目录不可得 = None(等价无配置)。
 pub fn default_path() -> Option<PathBuf> {
     if let Ok(p) = std::env::var("AUTOTERM_CONFIG") {
@@ -193,8 +193,34 @@ pub fn default_path() -> Option<PathBuf> {
             return Some(PathBuf::from(p));
         }
     }
-    let exe = std::env::current_exe().ok()?;
-    exe.parent().map(|d| d.join("config.toml"))
+    #[cfg(target_os = "linux")]
+    {
+        linux_config_path(
+            std::env::var_os("XDG_CONFIG_HOME"),
+            std::env::var_os("HOME"),
+        )
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let exe = std::env::current_exe().ok()?;
+        exe.parent().map(|d| d.join("config.toml"))
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_config_path(
+    xdg: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let root = xdg
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            home.map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join(".config"))
+        })?;
+    Some(root.join("autoos/autoterm/config.toml"))
 }
 
 #[cfg(test)]
@@ -259,7 +285,11 @@ name = "cmd"
 commandline = 'cmd.exe'
 "#,
         );
-        assert_eq!(c.profiles.len(), 1, "缺 commandline 的条目跳过,不拖垮全文件");
+        assert_eq!(
+            c.profiles.len(),
+            1,
+            "缺 commandline 的条目跳过,不拖垮全文件"
+        );
         assert_eq!(c.default_profile().unwrap().name, "cmd");
     }
 
@@ -325,10 +355,7 @@ commandline = 'cmd.exe'
         // 相对路径原样透传(OS 解析)。
         assert_eq!(
             Config::resolve(r".\tools\ash.exe -x"),
-            (
-                r".\tools\ash.exe".to_owned(),
-                vec!["-x".to_owned()]
-            )
+            (r".\tools\ash.exe".to_owned(), vec!["-x".to_owned()])
         );
         // 空串。
         assert_eq!(Config::resolve("  "), (String::new(), Vec::<String>::new()));
@@ -347,8 +374,29 @@ commandline = 'cmd.exe'
         assert_eq!(s.argv, vec!["--fast".to_owned()]);
         assert_eq!(s.cwd, r"D:\autostack");
         // 无 starting_directory = 空 cwd(继承宿主)。
-        let p2 = Profile { starting_directory: None, ..p };
+        let p2 = Profile {
+            starting_directory: None,
+            ..p
+        };
         assert_eq!(Config::spawn_spec(&p2).cwd, "");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_config_requires_absolute_roots() {
+        let home = Some("/test/home".into());
+        let suffix = "autoos/autoterm/config.toml";
+        assert_eq!(
+            linux_config_path(Some("/data".into()), home.clone()),
+            Some(Path::new("/data").join(suffix))
+        );
+        for xdg in [None, Some("".into()), Some("relative".into())] {
+            assert_eq!(
+                linux_config_path(xdg, home.clone()),
+                Some(Path::new("/test/home/.config").join(suffix))
+            );
+        }
+        assert_eq!(linux_config_path(None, Some(".".into())), None);
     }
 
     #[test]

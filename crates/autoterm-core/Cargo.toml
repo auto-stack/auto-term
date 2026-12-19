@@ -13,3 +13,7 @@ crate-type = ["rlib", "cdylib"]
 alacritty_terminal = "0.26"
 anyhow = "1.0.104"
 portable-pty = "0.9"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+autoterm-config = { path = "../autoterm-config" }
+libc = "0.2"

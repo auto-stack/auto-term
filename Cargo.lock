@@ -348,6 +348,8 @@ version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
+ "autoterm-config",
+ "libc",
  "portable-pty",
 ]
 
