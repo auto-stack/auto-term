@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-030
-status: execution_done
+status: reviewed
 feature_name: "M3 B08 · AutoTerm 与 Config 共用 Linux PTY"
 author: [Codex]
 created_at: 2026-12-20
@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/app-unified-entry.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-term/pty]
-current_step: 4
+current_step: 5
 total_steps: 6
 ---
 
@@ -79,10 +79,12 @@ SD-01 · 修改 `docs/specs/app-unified-entry.md`。在现有 AutoTerm 入口规
 - [x] T-02 · work · 接 T-01，在 PTY 及 FFI 测试补双会话正例。 V-02，AC-02。
 - [x] T-03 · work · 接 T-02，联调设置页与终端入口并加释放反控。 V-02、03，AC-02、03。
 - [x] T-04 · work · 接 T-03 和 §4 现场条件，在目标机重放并移交 C05、C07。 V-04，AC-03。（注：Spark ARM64 全部实测完成；Aunix x86-64 目标机重放按 §3 留交 Windows/Aunix 侧回验。）
-- [ ] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-030.md`。AC-04。
+- [x] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-030.md`。AC-04。
 - [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-030.md`，更新排期引用，归档和守卫清理。AC-05。
 
 ## 9. 复审记录
+
+2026-12-20 · stage: review · r1 · scope: final · outcome: pass（Spark ARM64 范围；0 阻断项）· 独立只读复审 `reviewed_commit` `b9f6fc03afc8b17a98f12579ed33260f9c90454a`（实现 `d75a00ba`，`auto-lang` `0d6835774`，`auto-ui` `2533efae`）。AC-01～03、SD-01、测试纪律均通过；Aunix x86-64（V-04）与 Windows 4 例原生回归显式留交后续平台。详见[独立最终复审](../reviews/plan-030.md)。next: merge（T-06 沉淀 SD-01、交付报告、归档、守卫清理与路线同步）。
 
 2026-12-20 · stage: work · r1 · outcome: execution_done (Spark ARM64 verified; Aunix x86-64 V-04 handed off) · 交付提交：`auto-term` `d75a00baaa7e2b8013624f24aa99d9248e085a8a`（基线 `d16d37407a`，`Cargo.lock` SHA-256 `7fc636da91df3a0bcff49b56c0d2698bf6e719a86a358d04776daa6fcdeffb49`）、`auto-lang` `0d6835774a1a26f4eeffaea262021c57662bf2e0`、`auto-ui` `2533efae5467470f8f93a3bd20b5226f4e6eaf1f`（含 `bc918b21`）。只读参考：`auto-os` `050f4388f3`、`auto-os-config` `c2cc4e4145`、`auto-man` `eb785624d0`。
 
@@ -92,7 +94,7 @@ SD-01 · 修改 `docs/specs/app-unified-entry.md`。在现有 AutoTerm 入口规
 |---|---|---|
 | 实际库路径 | 绝对 `AUTOTERM_ENGINE_DLL`（相对/缺件拒）→ `<exe>/../lib/libautoterm_core.so`；禁搜 CWD | 修复后（`auto-lang@0d6835774`）：绝对 `AUTOTERM_ENGINE_DLL`（相对/缺件拒）→ `<exe>/../lib/libautoterm_core.so` → `<exe>/libautoterm_core.so`；禁搜 CWD |
 | 符号校验 | 启动前逐一核 16 符号，缺符号返回 `None` | 修复后启动前核 15 必需符号，缺符号返回 `None`（消除 `.expect` panic） |
-| 句柄归属 | `HANDLES` `BTreeMap/HashMap`；修复 `engine_free` 先移除表项再调 FFI `free` | `native_term::STATE` + `EngineService::SessionTable` 租约/退休闸门，重复 `free` 幂等返回 `false` |
+| 句柄归属 | `HANDLES` `HashMap<i64, SessionState>`；修复 `engine_free` 先移除表项再调 FFI `free` | `native_term::STATE` + `EngineService::SessionTable` 租约/退休闸门，重复 `free` 幂等返回 `false` |
 | 尺寸与退出 | 字符网格 `(cols, rows)`；`engine_is_exited` 返回 `bool`；退出 37 在 `[AutoTerm exit: 37]` 行可见 | 字符网格 `(cols, rows)`；`termIsExited` 返回 `bool`；退出 37 在 `termRows` 的 `[AutoTerm exit: 37]` 行可见（Aunix 另由父进程核子退出码） |
 | 错误通道 | `engine_spawn` 失败返回 `0`，stderr 诊断，无效/释放后句柄失败关闭 | `termSpawn` 失败返回 `0`，stderr 诊断，无效/释放后句柄失败关闭（`false`/`-1`/`[]`/`true`） |
 | 前台作业回收 | `crates/autoterm-core/src/pty.rs` 修复：Linux 记 `master_fd`/`session_id`/`last_fg_pgrp`，经 `getsid(pgid) == session_id` 校验后 `kill()` 发 `SIGHUP`、`Drop` 有界 500ms `SIGKILL` 清扫 | 同左（共用 `libautoterm_core.so`） |
@@ -111,7 +113,7 @@ SD-01 · 修改 `docs/specs/app-unified-entry.md`。在现有 AutoTerm 入口规
 | `autoterm-config` 单测 | 11/11 pass | 3.34s | — | 0.00s | — | 3.34s |
 | `autoterm-core` `--lib` 单测 | 5/5 pass | 0.05s | — | 0.00s | — | 0.05s |
 | `autoterm-core` `linux_pty` + `pty_lifecycle`（修复后） | 8/8 pass | 0.50s | — | 0.52s | — | 1.101s |
-| `autoterm-engine-ffi-tests`（修复后，Linux；Windows 3 例 cfg 排除） | 5/5 pass | 0.32s | — | 0.79s | — | 1.187s |
+| `autoterm-engine-ffi-tests`（修复后，Linux；Windows 4 例 cfg 排除） | 5/5 pass | 0.32s | — | 0.79s | — | 1.187s |
 | `auto-ui-compiler` `--lib`（`2533efae`） | 1208/1208 pass（2 既有 ignored） | 32.668s | — | 14.17s | — | 47.132s |
 | `auto-ui-tools` `plan285_native_api`（`bc918b21`） | 5/5 pass | 43.039s | — | 0.30s | — | 43.736s |
 | `emit-aunix-a2r-app` 最终构建（SHA `85f8ed23...`） | pass | 67.742s | — | — | — | 67.742s |
