@@ -406,11 +406,44 @@ pub fn config_spawn_argv(profile: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// spawn cwd(未命中/未配置 = 空 = 继承宿主)。
+/// Resolve explicit spawn cwd precedence: `--cwd <dir>` / `--cwd=<dir>` >
+/// `AUTOTERM_CWD` > profile `starting_directory`. Raw paths are returned
+/// verbatim (never shell-interpolated).
+pub fn resolve_spawn_cwd_from(
+    args: &[String],
+    env_cwd: Option<&str>,
+    profile_cwd: Option<&str>,
+) -> String {
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if arg == "--cwd" {
+            if let Some(val) = args.get(i + 1) {
+                return val.clone();
+            }
+            return String::new();
+        }
+        if let Some(val) = arg.strip_prefix("--cwd=") {
+            return val.to_owned();
+        }
+        i += 1;
+    }
+    if let Some(val) = env_cwd {
+        if !val.is_empty() {
+            return val.to_owned();
+        }
+    }
+    profile_cwd.unwrap_or_default().to_owned()
+}
+
+/// spawn cwd(显式 `--cwd` > `AUTOTERM_CWD` > profile `starting_directory`;
+/// 未命中/未配置 = 空 = 继承宿主)。
 pub fn config_spawn_cwd(profile: &str) -> String {
-    resolve_profile(profile)
-        .map(|p| autoterm_config::Config::spawn_spec(p).cwd)
-        .unwrap_or_default()
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let env_cwd = std::env::var("AUTOTERM_CWD").ok();
+    let profile_cwd = resolve_profile(profile)
+        .map(|p| autoterm_config::Config::spawn_spec(p).cwd);
+    resolve_spawn_cwd_from(&args, env_cwd.as_deref(), profile_cwd.as_deref())
 }
 
 /// spawn(缺省 shell = COMSPEC/cmd);返回句柄(0 = 失败)。
