@@ -1,6 +1,6 @@
 ---
 plan_id: PLAN-030
-status: reviewed
+status: archived
 feature_name: "M3 B08 · AutoTerm 与 Config 共用 Linux PTY"
 author: [Codex]
 created_at: 2026-12-20
@@ -10,7 +10,7 @@ supersedes_spec_components: [docs/specs/app-unified-entry.md]
 new_spec_components: []
 touched_goals: []
 affects: [auto-term/pty]
-current_step: 5
+current_step: 6
 total_steps: 6
 ---
 
@@ -34,11 +34,11 @@ Rust、portable-pty、原生动态库、AutoUI TerminalHostProvider。Spark 使�
 
 ## 4. 需求分析与背景调查
 
-[联合排期](../../../auto-lang/docs/design/strategy/v06-m3-delivery-roadmap.md#wave-4) · [状态与执行顺序](../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md) · [当前合同](../specs/app-unified-entry.md)。规划时 auto-term 为 `0c649c08ad`，语言仓为 `00145dec1b`，UI 为 `8d42e2d4df`，AutoOS 为 `cddc39e38b`。开工时重新核对实际采用提交、依赖锁与活动写入者。
+[联合排期](../../../../auto-lang/docs/design/strategy/v06-m3-delivery-roadmap.md#wave-4) · [状态与执行顺序](../../../../auto-lang/docs/design/strategy/v06-m3-m35-execution.md) · [当前合同](../../specs/app-unified-entry.md)。规划时 auto-term 为 `0c649c08ad`，语言仓为 `00145dec1b`，UI 为 `8d42e2d4df`，AutoOS 为 `cddc39e38b`。开工时重新核对实际采用提交、依赖锁与活动写入者。
 
-[TERM-029](archived/029-m35-spark-linux-terminal.md) 已验 `libautoterm_core.so`。 [UI-285 §5](../../../auto-ui/docs/reports/plan-285.md) 仅证实设置页缺引擎时拒绝。`libautoterm_engine.so` 的实际导出和 `AUTOTERM_ENGINE_DLL` 路径须追到加载者，不能以重命名替代。
+[TERM-029](029-m35-spark-linux-terminal.md) 已验 `libautoterm_core.so`。 [UI-285 §5](../../../../auto-ui/docs/reports/plan-285.md) 仅证实设置页缺引擎时拒绝。`libautoterm_engine.so` 的实际导出和 `AUTOTERM_ENGINE_DLL` 路径须追到加载者，不能以重命名替代。
 
-**前置和交接。** B05 已交。可先探测两库和接口。[MAN-009 · B07](../../../auto-man/docs/plans/009-m3-public-av-a2r-rq.md) 提供公开路径后联调，向 [TERM-031 · C05](../../../auto-term/docs/plans/031-m3-terminal-installed-shell.md)、[Config-018 · C07](../../../auto-os-config/docs/plans/018-m3-settings-persistence-and-pty.md) 交共用协议和真实库的摘要。
+**前置和交接。** B05 已交。可先探测两库和接口。[MAN-009 · B07](../../../../auto-man/docs/plans/009-m3-public-av-a2r-rq.md) 提供公开路径后联调，向 [TERM-031 · C05](../../../../auto-term/docs/plans/031-m3-terminal-installed-shell.md)、[Config-018 · C07](../../../../auto-os-config/docs/plans/018-m3-settings-persistence-and-pty.md) 交共用协议和真实库的摘要。
 
 ## 5. 详细设计
 
@@ -80,11 +80,13 @@ SD-01 · 修改 `docs/specs/app-unified-entry.md`。在现有 AutoTerm 入口规
 - [x] T-03 · work · 接 T-02，联调设置页与终端入口并加释放反控。 V-02、03，AC-02、03。
 - [x] T-04 · work · 接 T-03 和 §4 现场条件，在目标机重放并移交 C05、C07。 V-04，AC-03。（注：Spark ARM64 全部实测完成；Aunix x86-64 目标机重放按 §3 留交 Windows/Aunix 侧回验。）
 - [x] T-05 · review · 接全部 work，独立核 §7，记录于 `docs/reviews/plan-030.md`。AC-04。
-- [ ] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-030.md`，更新排期引用，归档和守卫清理。AC-05。
+- [x] T-06 · merge · 接 T-05，在冻结提交验证并交 `docs/reports/plan-030.md`，更新排期引用，归档和守卫清理。AC-05。
 
 ## 9. 复审记录
 
-2026-12-20 · stage: review · r1 · scope: final · outcome: pass（Spark ARM64 范围；0 阻断项）· 独立只读复审 `reviewed_commit` `b9f6fc03afc8b17a98f12579ed33260f9c90454a`（实现 `d75a00ba`，`auto-lang` `0d6835774`，`auto-ui` `2533efae`）。AC-01～03、SD-01、测试纪律均通过；Aunix x86-64（V-04）与 Windows 4 例原生回归显式留交后续平台。详见[独立最终复审](../reviews/plan-030.md)。next: merge（T-06 沉淀 SD-01、交付报告、归档、守卫清理与路线同步）。
+2026-12-20 · stage: merge · prepared、landed、canonical_verified、archived · outcome: pass（Spark ARM64 已落地归档；cleanup 待执行）· 独立 `main` 单树快进无冲突；代码已落 `auto-term` `d75a00ba`、`auto-lang` `0d6835774`、`auto-ui` `2533efae`（`reviewed_commit` `b9f6fc03`，复审提交 `7f94112`）。已沉淀 `SD-01` 至 [app-unified-entry.md](../../specs/app-unified-entry.md#双消费者共用-linux-pty-契约term-030-sd-01)，发布[交付报告](../../reports/plan-030.md)。
+
+2026-12-20 · stage: review · r1 · scope: final · outcome: pass（Spark ARM64 范围；0 阻断项）· 独立只读复审 `reviewed_commit` `b9f6fc03afc8b17a98f12579ed33260f9c90454a`（实现 `d75a00ba`，`auto-lang` `0d6835774`，`auto-ui` `2533efae`）。AC-01～03、SD-01、测试纪律均通过；Aunix x86-64（V-04）与 Windows 4 例原生回归显式留交后续平台。详见[独立最终复审](../../reviews/plan-030.md)。next: merge（T-06 沉淀 SD-01、交付报告、归档、守卫清理与路线同步）。
 
 2026-12-20 · stage: work · r1 · outcome: execution_done (Spark ARM64 verified; Aunix x86-64 V-04 handed off) · 交付提交：`auto-term` `d75a00baaa7e2b8013624f24aa99d9248e085a8a`（基线 `d16d37407a`，`Cargo.lock` SHA-256 `7fc636da91df3a0bcff49b56c0d2698bf6e719a86a358d04776daa6fcdeffb49`）、`auto-lang` `0d6835774a1a26f4eeffaea262021c57662bf2e0`、`auto-ui` `2533efae5467470f8f93a3bd20b5226f4e6eaf1f`（含 `bc918b21`）。只读参考：`auto-os` `050f4388f3`、`auto-os-config` `c2cc4e4145`、`auto-man` `eb785624d0`。
 
