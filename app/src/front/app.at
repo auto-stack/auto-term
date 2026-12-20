@@ -1068,7 +1068,7 @@ widget App {
                     style: "w-full h-full bg-background"
                 }
                 if .start_failed == 1 {
-                    text "终端启动失败。请检查引擎库、Shell 和工作目录，点击 + 重试。"
+                    text "终端启动失败。恢复 Shell 或工作目录后点 + 重试。修复引擎库或更改配置后请重启应用。" { style: "text-sm text-foreground" }
                 }
                 if .slot1 == 1 {
                     div {
