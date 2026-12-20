@@ -32,11 +32,9 @@ use crate::term::TermSession;
 pub struct PtySession {
     /// 仿真核心(网格/回滚/颜色);公开供渲染层快照。
     pub term: TermSession,
-    master: Box<dyn MasterPty + Send>,
+    master: Option<Box<dyn MasterPty + Send>>,
     status: Option<portable_pty::ExitStatus>,
-    #[cfg(target_os = "linux")]
     reader: Option<thread::JoinHandle<()>>,
-    #[cfg(target_os = "linux")]
     stopping: std::sync::Arc<std::sync::atomic::AtomicBool>,
     #[cfg(target_os = "linux")]
     master_fd: libc::c_int,
@@ -54,7 +52,7 @@ pub struct PtySession {
     reader_eof: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// 累计被环挤掉的块数(预警/取证;reader 侧维护)。
     overflow_dropped: std::sync::Arc<std::sync::atomic::AtomicU64>,
-    writer: Box<dyn Write + Send>,
+    writer: Option<Box<dyn Write + Send>>,
     eof: bool,
     /// 累计喂入仿真核心的字节数(取证/诊断)。
     bytes_fed: u64,
@@ -170,9 +168,7 @@ impl PtySession {
         // 替换 spike 的 16ms 轮询)。发送端只活在 reader 线程——
         // 线程结束时通道断开,UI 侧订阅随之安静。
         let (tx_notify, notify_rx) = channel::<()>();
-        #[cfg(target_os = "linux")]
         let stopping = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        #[cfg(target_os = "linux")]
         let stop_reader = std::sync::Arc::clone(&stopping);
         let reader_thread =
             thread::Builder::new()
@@ -191,6 +187,10 @@ impl PtySession {
                             #[cfg(target_os = "linux")]
                             if stop_reader.load(std::sync::atomic::Ordering::Acquire) {
                                 return;
+                            }
+                            #[cfg(not(target_os = "linux"))]
+                            if stop_reader.load(std::sync::atomic::Ordering::Acquire) {
+                                break;
                             }
                             reader_backpressured.store(true, std::sync::atomic::Ordering::Relaxed);
                             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -229,6 +229,9 @@ impl PtySession {
                                 break;
                             }
                             Ok(n) => {
+                                if stop_reader.load(std::sync::atomic::Ordering::Acquire) {
+                                    continue;
+                                }
                                 reader_pending
                                     .fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
                                 let chunk = buf[..n].to_vec();
@@ -260,14 +263,10 @@ impl PtySession {
                 return Err(error).context("spawn terminal reader");
             }
         };
-        #[cfg(not(target_os = "linux"))]
-        drop(reader_thread);
 
         Ok(Self {
             status: None,
-            #[cfg(target_os = "linux")]
             reader: Some(reader_thread),
-            #[cfg(target_os = "linux")]
             stopping,
             #[cfg(target_os = "linux")]
             master_fd,
@@ -276,12 +275,12 @@ impl PtySession {
             #[cfg(target_os = "linux")]
             last_fg_pgrp: None,
             term: TermSession::new(cols, rows),
-            master,
+            master: Some(master),
             child: Some(child),
             ring,
             reader_eof,
             overflow_dropped: reader_overflow,
-            writer,
+            writer: Some(writer),
             eof: false,
             bytes_fed: 0,
             pending_bytes,
@@ -325,7 +324,9 @@ impl PtySession {
         }
         let answers = self.term.pump();
         if !answers.is_empty() {
-            let _ = self.writer.write_all(&answers);
+            if let Some(writer) = self.writer.as_mut() {
+                let _ = writer.write_all(&answers);
+            }
         }
         fed
     }
@@ -361,7 +362,9 @@ impl PtySession {
 
     /// 键盘输入等宿主→子进程字节。
     pub fn write_input(&mut self, bytes: &[u8]) {
-        let _ = self.writer.write_all(bytes);
+        if let Some(writer) = self.writer.as_mut() {
+            let _ = writer.write_all(bytes);
+        }
     }
 
     /// spawn 的程序名(Ctrl+C auto 模式的 shell 判定等)。
@@ -449,11 +452,13 @@ impl PtySession {
             return;
         }
         self.term.resize(cols, rows);
-        let _ = self.master.resize(PtySize {
-            rows: rows as u16,
-            cols: cols as u16,
-            ..Default::default()
-        });
+        if let Some(master) = self.master.as_ref() {
+            let _ = master.resize(PtySize {
+                rows: rows as u16,
+                cols: cols as u16,
+                ..Default::default()
+            });
+        }
     }
 
     /// 子进程输出流是否已结束(EOF 哨兵已到)。
@@ -537,7 +542,6 @@ impl PtySession {
 impl Drop for PtySession {
     fn drop(&mut self) {
         // 安全网:窗口关闭语义(T8)之外,任何析构路径都不留孤儿进程。
-        #[cfg(target_os = "linux")]
         self.stopping
             .store(true, std::sync::atomic::Ordering::Release);
         #[cfg(target_os = "linux")]
@@ -574,6 +578,14 @@ impl Drop for PtySession {
         #[cfg(target_os = "linux")]
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            drop(self.writer.take());
+            drop(self.master.take());
+            if let Some(reader) = self.reader.take() {
+                let _ = reader.join();
+            }
         }
     }
 }
