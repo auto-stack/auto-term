@@ -94,6 +94,8 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 
 ## 9. 复审记录
 
+2026-12-20 · stage: merge · archived、cleaned · pass · ef108f3344ae0998992c4394a0841d8423851a87 归档 8/8。独立 clone 仅 main，无产品工作树或开发分支待移除。对账 plan-artifacts/plan-029/auto-term 的 src、rt、target、host、merged、back-cache、replay、final-replay、local、run 和同根的隔离 HOME、XDG、窗口、探针及日志。八件 E4 末次校验通过，无活动映射、工作目录、打开文件或套接字监听。删除 86157 个普通文件，按文件长度求和 28599786255 字节，移除私有 RQ 目录下 111 个无监听的 socket 节点及 local 解包内 52 个链接，未跟随链接。无其他本案输出或保留，登记已更新。PLAN-1410 独立在途材料由语言仓保护。
+
 2026-12-20 · stage: merge · prepared、landed、canonical_verified · 独立 main 单树。722a6d9 至 416bed1e6e5fe143e60188797784159c4d07649b 除文档外零差异，复用冻结受影响并集。SD-01 SHA256 46a491185020a06cb3112a34fe12e350fed7fc43a5f1b53b73fca135186ebaf8，SD-02 SHA256 81521d237e8f35b9476815daaedf640c53327f3079f4c9e2122f430cd1a7942c，Git 与落盘一致。[本地交付报告](../../reports/plan-029.md)。
 
 2026-12-20 · stage: review · final pass · 722a6d9，AC-01～06、SD-01 和 SD-02 通过。见[最终定向复审](../../reviews/plan-029.md)。AC-07 交本地收尾。
