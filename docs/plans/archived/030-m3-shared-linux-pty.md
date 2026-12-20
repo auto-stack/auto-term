@@ -84,6 +84,8 @@ SD-01 · 修改 `docs/specs/app-unified-entry.md`。在现有 AutoTerm 入口规
 
 ## 9. 复审记录
 
+2026-12-20 · stage: merge · cleaned · outcome: pass · 归档提交 `1704037297926dac7d2e07ae11c8fc58db570ccf`；0 符号链接、0 活跃进程句柄，已删除 `/home/zpm/autostack/plan-artifacts/plan-030/`（70,659 文件，49,722,929,360 字节，耗时 `4.9713s`）并回写 `.retention/policy.json` 为 `deleted`。SD-01 SHA-256 `111c29ca...`，Review `0926faf4...`，Report `6323051a...`。`auto-lang`/`auto-ui` 专树均已移除且工作树干净。
+
 2026-12-20 · stage: merge · prepared、landed、canonical_verified、archived · outcome: pass（Spark ARM64 已落地归档；cleanup 待执行）· 独立 `main` 单树快进无冲突；代码已落 `auto-term` `d75a00ba`、`auto-lang` `0d6835774`、`auto-ui` `2533efae`（`reviewed_commit` `b9f6fc03`，复审提交 `7f94112`）。已沉淀 `SD-01` 至 [app-unified-entry.md](../../specs/app-unified-entry.md#双消费者共用-linux-pty-契约term-030-sd-01)，发布[交付报告](../../reports/plan-030.md)。
 
 2026-12-20 · stage: review · r1 · scope: final · outcome: pass（Spark ARM64 范围；0 阻断项）· 独立只读复审 `reviewed_commit` `b9f6fc03afc8b17a98f12579ed33260f9c90454a`（实现 `d75a00ba`，`auto-lang` `0d6835774`，`auto-ui` `2533efae`）。AC-01～03、SD-01、测试纪律均通过；Aunix x86-64（V-04）与 Windows 4 例原生回归显式留交后续平台。详见[独立最终复审](../../reviews/plan-030.md)。next: merge（T-06 沉淀 SD-01、交付报告、归档、守卫清理与路线同步）。
