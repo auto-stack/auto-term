@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-029
-status: execution_done
+status: reviewed
 feature_name: M3.5 S5b AutoTerm · Spark Linux ARM64 终端
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 6
+current_step: 7
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -89,14 +89,16 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [✅] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
 - [✅] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
 - [✅] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
-- [ ] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
+- [✅] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
 - [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
 ## 9. 复审记录
 
+2026-12-20 · stage: review · final pass · 722a6d9，AC-01～06、SD-01 和 SD-02 通过。见[最终定向复审](../reviews/plan-029.md)。AC-07 交本地收尾。
+
 2026-12-20 · stage: work · repair pass · 722a6d991ed0900c2cd9250b2c5a556e6fcb9c8f。AC-04、05 与 SD-01。失败提示使用主题 text-sm text-foreground，区分恢复原路径后点 + 与库或配置变更后重启。DEBTS #8 分开实体桌面与隔离输入。rustfmt --check 覆盖新文件、侧车、配置、核心和改动的 PTY 组，ash_integration 的既有整文件格式差异保留。git diff --check 干净。
 
-- E4 是最终开发包。只读抽取 UI 9f0a153c、Lang feeaa232c、Down 48cd962、Web 10db131 到本案 rt 下，使用相同已核工具、核心库与原样 app。V-04 发射 1.441s，专用目标离线锁定编译 132.141s，finalize 16.183s，verify 5.332s，均退出 0。对 E3 的 3342 行发射代码逐行核对，只有第 799 行的失败提示不同。源码 8 项同摘要，仅前端相对 E3 变化。生成锁不变，保留生成器既有 330 项警告、依赖告警及 themes 内联跳过记录，未改生成物。正常态四格实机沿用 E3 与同版 AV 实测，不将 E4 记为重复的实体桌面测试。
+- E4 是最终开发包。只读抽取 UI 9f0a153c、Lang feeaa232c、Down 48cd962、Web 10db131 到本案 rt 下，使用相同已核工具、核心库与原样 app。V-04 发射 1.441s，专用目标离线锁定编译 132.141s，finalize 16.183s，verify 5.332s，均退出 0。对 E3 的 3342 行发射代码逐行核对，只有第 799 行不同，含失败提示和六组快捷键顺序。按每组 13/4/4/4/4/4 个唯一键排序比较，动作映射相同，排除提示后全文一致。源码 8 项同摘要，仅前端相对 E3 变化。生成锁不变，保留生成器既有 330 项警告、依赖告警及 themes 内联跳过记录，未改生成物。正常态四格实机沿用 E3 与同版 AV 实测，不将 E4 记为重复的实体桌面测试。
 - 源 bce475d06e1a2984225759e6a4ab1d6b8882285badffb97086ded5a6a3c13505，生成 main.rs e6b6702ae072bb92ccb29591a19cb8e5ccbdb34aba95e1c6ee113ffb94681157，AArch64 ELF 7595175afffa5fd3bcdf9f91abe11b0a6a5b17d33ce6447d0690a1a3cda48f8c，manifest 7ad4027a92dd3a8f167ddeca42276c6f1fe154a2b0dc6877472be134c85ce68e，release c9318a35655cbd8a956452628a8198522bd4d6cdbbe86639fc61aeef530b5195。随包库模式 0444，inode 28599915，哈希同 V-01。final-e4.sha256 清单 183ea64a508daebc05c144a4d0fab6cd1509a6de46f3ab5a1439f5a77605d7f3，8 件全过。旧 release、错 ELF、缺库、改库 5.381、5.317、0.002、0.002s 按原门分别退出 1。
 - 私有 X11 的 end1～4 依次 AV 错 shell、AV 缺显式库、A2R 错 shell、直接启动仅复制相同 ELF 的隔离缺库反例。反例不算验包通过。各 4.302、3.636、7.342、1.876s，均未起 shell，正常关闭诊断窗口退出 0。两侧各一次错误程序尝试，缺库时没有 spawn。客户区底部状态栏上方 24px 高区域对照，E3 错 shell 是黑字 583 像素，背景 RGB(9,14,26)。E4 与 AV 同区各有 RGB(247,249,251) 文字 250 像素，逐图可读。
 - end5、6 独立窗各先以错误 cwd 启动失败一次。仅在本案原路径建目录，手动动作点 + 后各成功一次。AV 与 E4 的真实 bash 分别为 671930、672559，回显 1234，总计 7.401、11.058s，客户退出 0，均无残留。首次调度器 143 止于这六项后，未计尚未启动的正控。再独立执行 end7、8，E4 RQ 宿主/消费者/shell 为 672941/673006/673007，AV RQ 为 673468/673513/673522，均完成 cwd、调整、前台中断、427 与退出 37。23.635、20.059s，宿主与客户退出 0，无残留。退出截图 SHA256 分别 5c66e0dd80aed528ddf01860c3ba223284243c0ff1d83b66bbad93b411c99767、a463d786ba3f906381f9db1c9788de5351d2605f204416e821594c22e054c9a2，与 re4 和 re2 对应一致。E4 之外的旧证据仅复用未改路径。
