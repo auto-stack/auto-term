@@ -35,34 +35,40 @@ shims 进程内引擎**;`#[api]` 调用必须走**限定名形态**
 唯一进程内可达形态(rust/vue 发射器限定名支持由 auto-lang PLAN-627
 交付,master `3b2f7cf56`)。
 
-引擎 FFI:`app/term.rs` 经 libloading 加载
+Windows 引擎 FFI 由 `app/term.rs` 经 libloading 加载
 `autoterm_core.dll`(解析序 env `AUTOTERM_ENGINE_DLL` → exe 同目录 →
 exe 祖先 `target/{debug,release}`),色彩契约见
 [engine-ffi-color-encoding.md](engine-ffi-color-encoding.md)。
 
+## Linux ARM64 开发入口（TERM-029 SD-01）
+
+Spark 上 AV 在 `app/` 执行 `auto run -r av --av-window independent` 或 `rq`。使用合并后端与绝对路径 `AUTOTERM_ENGINE_DLL` 选择本次构建的 `libautoterm_core.so`。RQ 要求同代宿主与匹配端点。此入口没有额外的后端 daemon。
+
+A2R 以 `rust-ui` 发射 `spark-arm64-dev`。Linux 侧车默认由程序 `bin/` 的同级 `lib/` 加载只读 `libautoterm_core.so`，显式覆盖仅接受绝对路径。相对覆盖、缺库和缺少必需符号均应报错，禁止回退到工作目录。包验清除覆盖并核实际映射，除核源、ELF 和外部 release 外，须单独核对同源核心库摘要。Spark 开发包未签名，安装与恢复另验。
+
+默认程序为 `/bin/bash`。仅当程序、参数及目录均为空时，Linux 引擎才读默认 profile 补齐 AV 的空 SpawnSpec。侧车在进程内缓存配置。显式程序或目录无效时启动失败，诊断写至 stderr，窗口提示恢复原路径后点 `+` 重试。不得在每次 tick 反复启动。加载失败可能已缓存，修复引擎库或改配置后重启程序。
+
 ## 配置文件与 profiles(PLAN-025 SD-02)
 
 默认 shell 与 profile 集经 `config.toml` 定义,crate
-`crates/autoterm-config` 单源解析(仅 autoterm-ui CLI 与 app-back
-消费;autoterm-core 零依赖面不动):
+`crates/autoterm-config` 单源解析，供 CLI、后端及 Linux 核心库使用。
 
-- **位置**:`AUTOTERM_CONFIG` 环境变量(非空)→ 缺省 exe 同目录
-  `config.toml`(三件套同目录分发契约)。
+- **位置** 优先使用非空 `AUTOTERM_CONFIG`。Linux 缺省使用绝对的 `$XDG_CONFIG_HOME/autoos/autoterm/config.toml`，无有效 XDG 根则使用绝对 HOME 下的 `.config/autoos/autoterm/config.toml`。Windows 缺省使用 exe 同目录的 `config.toml`。
 - **Schema V1**(TOML):顶层 `default_profile = "<名>"`;`[[profiles]]`
   数组,每条 `name`(必)/`commandline`(必,引号包带空格路径)/
   `starting_directory`(可选,空 = 继承宿主)。`ctrl_c_mode` V1 不进
   schema(两轨 Ctrl+C 策略不同源,PLAN-025 §10.3 DEBT)。
 - **降级语义(G6)**:文件缺席/解析失败 = 空 profile 集(行为等价无
-  配置现状,spawn 回落 COMSPEC/cmd 兜底,不崩);单条 profile 字段
+  配置现状,spawn 采用平台缺省,不崩);单条 profile 字段
   非法 = 跳过该条 + stderr 告警;重名 = 后者覆盖 + 告警;
   `default_profile` 未命中名 = 忽略(不回落首个)。
 - **解析优先级**:显式参数(`--shell`) > `--profile` > 配置文件
-  `default_profile` > 轨道缺省(app 轨 COMSPEC 兜底;CLI 维持既有
+  `default_profile` > 轨道缺省(Windows app 轨 COMSPEC 兜底;CLI 维持既有
   pwsh 兼容缺省)。`--profile` 未命中 = 报错退出 1(信息含配置搜索
   路径)。
 - **spawn 投递**:profile → `(program, argv, cwd)` 三元组
   (`Config::resolve` 拆分 commandline)→ 既有 SpawnSpec
-  (`engine_spawn_ex` / `PtySession::spawn_in`)生效,引擎层零改动。
+  (`engine_spawn_ex` / `PtySession::spawn_in`)生效。
 - **消费面**:back registry Init 期一次装载(term.rs sidecar
   `config_*` 函数族);HTTP 契约 `/api/term/profiles`
   ("name|commandline|cwd" 记录数组)与 `/api/term/profile-names`;

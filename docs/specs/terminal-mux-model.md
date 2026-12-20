@@ -45,7 +45,7 @@ auto-lang terminal widget            ← Pane 的视图(Registry 按 key 多实�
 - **平行 List 表 + 线性查找**(计划 §10.2 预留降级路径):Auto 侧
   rec/Map 无在库先例(010 账内 Map 映射摩擦在案)。表:pane_ids/
   pane_handles/pane_keys/pane_tab_ids/pane_programs/pane_cwds/
-  pane_cols/pane_rows/pane_exited;tab_ids/tab_root_node/
+  pane_cols/pane_rows，退出态按句柄采样。Tab 表为 tab_ids/tab_root_node/
   tab_active_pane/tab_zoomed_pane;node_*(见下)。
 - **LayoutTree = 平面节点表**(语义等价 wezterm `bintree::Tree` /
   kitty `splits.Pair`):node_ids/tab_ids/axis(0=纵向 1=横向)/
@@ -76,17 +76,25 @@ auto-lang terminal widget            ← Pane 的视图(Registry 按 key 多实�
 
 `autoterm_engine_spawn_ex(program, argv, argc, cwd, cols, rows)`:
 argv 为 `*const *const c_char`(argc 计数,遇 NULL 提前止);cwd
-NULL/空 = 继承宿主;旧 `autoterm_engine_spawn` 语义零改动。
+NULL/空在已解析的三元组中表示继承宿主。Linux 全空请求的 profile 解析见下文。
 `PtySession::spawn_in(program, args, cwd, cols, rows)` 为 rust 侧
 真身(旧 spawn 薄委托;portable-pty `CommandBuilder::cwd` 接线)。
 domain/env 字段预留(Phase 5),V1 不实现;OSC 7/133 缺席,V1 的
 split 只继承 program/静态 cwd,**不承诺**动态 cwd 继承。
 
-profile 消费(PLAN-025 SD-03):profile 集合为 **back registry 单源**
+profile 消费(PLAN-025 SD-03):侧车使用 **back registry**
 (Init 期一次装载,`config.toml` 契约见
 [app-unified-entry.md](app-unified-entry.md) §配置文件与 profiles);
 `mux_new_tab(profile)` 的 spawn 经上述 SpawnSpec 投递三元组;动作
 队列 NewTab 的 arg 编码 = profile 槽位(1 起;0 = default)。
+
+## 退出态与 Linux 会话（TERM-029 SD-02）
+
+`mux_snapshot()` 的 `panes[].exited` 来自各 pane 的 `engine_is_exited(handle)`，切焦点或隐藏标签时仍按原句柄查询。焦点上的 `term_exited()` 由取行泵更新。释放后禁止再访问原句柄。
+
+Linux 全空启动请求先按[入口契约](app-unified-entry.md)解析默认 profile。未指定起始目录则显式传递宿主当前目录。每个会话使用独立 openpty 和读线程。网格变化传给 PTY，前台中断发送 Ctrl+C 字节。历史滚动后取行应立即反映目标视口。缓存子进程终态，读取尾部输出并收到 EOF 后在网格中显示一次退出码或信号。
+
+关闭 pane 时释放引擎，停止读线程，回收仍持有的子进程并等待线程结束。关窗与 RQ 宿主失联还须按实际 PID、启动时间、tty 和窗口核无遗留。重新打开使用新会话。此范围不包含主动脱离终端的守护进程。
 
 ## per-key / per-handle 泵契约
 
