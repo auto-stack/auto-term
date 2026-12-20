@@ -24,7 +24,7 @@ Codex shell_review 独立只读复核，由实施会话记录。基线、专树�
 
 2026-12-20 · review_scope: final · pass
 
-Codex shell_review 独立只读复核，实施会话落盘。合同及基线同首轮，独立 main 干净。交接 3a98cb789fb8304e5ea96a1cd1bf58c4c3cbc950，reviewed_commit 为 722a6d991ed0900c2cd9250b2c5a556e6fcb9c8f。与上轮相同工具及依赖，未重跑窗口。详见[收据](../plans/029-m35-spark-linux-terminal.md)。
+Codex shell_review 独立只读复核，实施会话落盘。合同及基线同首轮，独立 main 干净。交接 3a98cb789fb8304e5ea96a1cd1bf58c4c3cbc950，reviewed_commit 为 722a6d991ed0900c2cd9250b2c5a556e6fcb9c8f。与上轮相同工具及依赖，未重跑窗口。详见[收据](../plans/archived/029-m35-spark-linux-terminal.md)。
 
 - AC-04、SD-01 关闭。E3 efbad 黑字 583 像素，E4 与 AV 的 end1～4 各有 250 个浅色文字像素。文字区分恢复路径与重启。错程序各一次、缺库零次 spawn。end5、6 仅恢复原目录后点 + 新增一次成功启动，回显 1234，均无残留。end7、8 RQ 正控 23.635、20.059s，退出帧逐件同 re4、re2。
 - AC-05、06 通过。核 DEBTS #8、四列、八项源摘要、八件工具包、库模式和 inode 28599915、执行映射、四类错件及原件。保留原有生成器告警和主题内联跳过。git diff --check 通过。E3 与 E4 发射代码仅第 799 行不同。除失败提示外同一行还有六组快捷键顺序变化，按每组 13/4/4/4/4/4 个唯一键及其动作归一后，其余全文相同。实施会话再次逐组核验一致。

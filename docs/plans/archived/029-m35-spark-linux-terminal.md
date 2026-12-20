@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-029
-status: reviewed
+status: archived
 feature_name: M3.5 S5b AutoTerm · Spark Linux ARM64 终端
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 7
+current_step: 8
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -35,11 +35,11 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 
 ## 4. 需求分析与背景调查
 
-- [M3.5 §2](../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md)、[Design 83 §§1、5、6](../../../auto-lang/docs/design/83-spark-native-linux-and-arm64.md)、[M3 B08/C05](../../../auto-lang/docs/design/strategy/v06-m3-delivery-roadmap.md)、[OS-101 §§5、9](../../../auto-os/docs/plans/archive/101-m35-linux-product-inventory.md)、[清单](../../../auto-os/docs/reports/m35-linux-product-inventory.md)、[四列规则](../../../auto-os/docs/specs/release/m35-linux-product-inventory.md)、[C01 §3 C05](../../../auto-os/docs/specs/release/m3-release-app-scope.md)。
-- [AutoOS §§1、2.1](../../../auto-os/AGENTS.md) 规定独立 clone 的 main 单写。产品无 AGENTS、分号脚本或 .next-id，现有 docs/plans/archived/001～028，远端仅 main，空在途目录。取 029，按产品既有 archived/ 归档。主办树 ~/autostack/auto-term，独立 .git，无 alternates 或链接。AutoOS 6d4f16d 的组合目录为空，gitlink、官方 main、独立仓初始 HEAD 均为 a6a554bbc18b632db2fcdad2ff30608bd1303d34。登记 auto-term，apps/auto-term/app，17400/17401 预留，无 daemon，app/pac.at 为 vm、rust API、desktop_api av，入口 app/src/front/app.at。原 Cargo.lock SHA256 bc2d7d2eea9a6e9f609f314df69e70816066111667e0177aa6446528582c594f。
-- [入口契约](../specs/app-unified-entry.md)、[mux](../specs/terminal-mux-model.md)、[债务 #8](../../DEBTS.md)、[025](archived/025-scroll-render-and-shell-profiles.md)、[028](archived/028-split-resize-chain-revival.md)。README 仅称 Windows 已验。现有 live_pty、pty_lifecycle 使用 cmd，app/tests/ace_acceptance.py 默认 Windows。不能据此认定 Linux 已可用。
+- [M3.5 §2](../../../../auto-lang/docs/design/strategy/v06-m35-delivery-roadmap.md)、[Design 83 §§1、5、6](../../../../auto-lang/docs/design/83-spark-native-linux-and-arm64.md)、[M3 B08/C05](../../../../auto-lang/docs/design/strategy/v06-m3-delivery-roadmap.md)、[OS-101 §§5、9](../../../../auto-os/docs/plans/archive/101-m35-linux-product-inventory.md)、[清单](../../../../auto-os/docs/reports/m35-linux-product-inventory.md)、[四列规则](../../../../auto-os/docs/specs/release/m35-linux-product-inventory.md)、[C01 §3 C05](../../../../auto-os/docs/specs/release/m3-release-app-scope.md)。
+- [AutoOS §§1、2.1](../../../../auto-os/AGENTS.md) 规定独立 clone 的 main 单写。产品无 AGENTS、分号脚本或 .next-id，现有 docs/plans/archived/001～028，远端仅 main，空在途目录。取 029，按产品既有 archived/ 归档。主办树 ~/autostack/auto-term，独立 .git，无 alternates 或链接。AutoOS 6d4f16d 的组合目录为空，gitlink、官方 main、独立仓初始 HEAD 均为 a6a554bbc18b632db2fcdad2ff30608bd1303d34。登记 auto-term，apps/auto-term/app，17400/17401 预留，无 daemon，app/pac.at 为 vm、rust API、desktop_api av，入口 app/src/front/app.at。原 Cargo.lock SHA256 bc2d7d2eea9a6e9f609f314df69e70816066111667e0177aa6446528582c594f。
+- [入口契约](../../specs/app-unified-entry.md)、[mux](../../specs/terminal-mux-model.md)、[债务 #8](../../../DEBTS.md)、[025](./025-scroll-render-and-shell-profiles.md)、[028](./028-split-resize-chain-revival.md)。README 仅称 Windows 已验。现有 live_pty、pty_lifecycle 使用 cmd，app/tests/ace_acceptance.py 默认 Windows。不能据此认定 Linux 已可用。
 - B08 现有可追路径为 crates/autoterm-core/src/{ffi,pty}.rs 的 spawn_ex → spawn_in → openpty/resize/try_wait，非 Windows 中断写 0x03。default_shell 仍 COMSPEC/cmd，退出仅 bool。autoterm-config 默认读 exe 旁，app/term.rs 预期 DLL。auto-lang@52ad00c 的 crates/auto-terminal-core/src/engine.rs 接 AUTOTERM_ENGINE_DLL，缺省只搜 DLL。auto-ui@c2234fe 的 terminal_provider.rs 配置查询返回空，av_backend/host/terminal.rs 委托 provider。优先以产品内兼容方式接既有协议，未发现 B08 跨产品共同验收，不签设置侧。
-- [UI-277 §5](../../../auto-ui/docs/plans/archive/277-m35-spark-counter-four-modes.md) 和[窗口指南](../../../auto-ui/docs/guides/spark-counter-matrix.md)提供身份模板。[OS-100 §§1、5](../../../auto-os/docs/plans/archive/100-m35-aunix-desktop-release-adoption.md) 的 H2/H3 面向 x64 Counter、Notes，不提供 AutoTerm ARM64 实包。AutoMan 初核 664b9ad。只读取依赖，未经对应授权不改框架、gitlink、系统配置或任何他案，不发布、不推送。
+- [UI-277 §5](../../../../auto-ui/docs/plans/archive/277-m35-spark-counter-four-modes.md) 和[窗口指南](../../../../auto-ui/docs/guides/spark-counter-matrix.md)提供身份模板。[OS-100 §§1、5](../../../../auto-os/docs/plans/archive/100-m35-aunix-desktop-release-adoption.md) 的 H2/H3 面向 x64 Counter、Notes，不提供 AutoTerm ARM64 实包。AutoMan 初核 664b9ad。只读取依赖，未经对应授权不改框架、gitlink、系统配置或任何他案，不发布、不推送。
 - 委派要求先呈示计划，获确认后实施。与 NOTES-009 错峰使用原生桌面，重编译避开 S3e 正式计量和其他繁忙窗口。OS-100、Lang-1406 分属其他会话。
 
 ## 5. 详细设计
@@ -90,11 +90,13 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [✅] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
 - [✅] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
 - [✅] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
-- [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
+- [✅] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
 ## 9. 复审记录
 
-2026-12-20 · stage: review · final pass · 722a6d9，AC-01～06、SD-01 和 SD-02 通过。见[最终定向复审](../reviews/plan-029.md)。AC-07 交本地收尾。
+2026-12-20 · stage: merge · prepared、landed、canonical_verified · 独立 main 单树。722a6d9 至 416bed1e6e5fe143e60188797784159c4d07649b 除文档外零差异，复用冻结受影响并集。SD-01 SHA256 46a491185020a06cb3112a34fe12e350fed7fc43a5f1b53b73fca135186ebaf8，SD-02 SHA256 81521d237e8f35b9476815daaedf640c53327f3079f4c9e2122f430cd1a7942c，Git 与落盘一致。[本地交付报告](../../reports/plan-029.md)。
+
+2026-12-20 · stage: review · final pass · 722a6d9，AC-01～06、SD-01 和 SD-02 通过。见[最终定向复审](../../reviews/plan-029.md)。AC-07 交本地收尾。
 
 2026-12-20 · stage: work · repair pass · 722a6d991ed0900c2cd9250b2c5a556e6fcb9c8f。AC-04、05 与 SD-01。失败提示使用主题 text-sm text-foreground，区分恢复原路径后点 + 与库或配置变更后重启。DEBTS #8 分开实体桌面与隔离输入。rustfmt --check 覆盖新文件、侧车、配置、核心和改动的 PTY 组，ash_integration 的既有整文件格式差异保留。git diff --check 干净。
 
@@ -103,7 +105,7 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - 私有 X11 的 end1～4 依次 AV 错 shell、AV 缺显式库、A2R 错 shell、直接启动仅复制相同 ELF 的隔离缺库反例。反例不算验包通过。各 4.302、3.636、7.342、1.876s，均未起 shell，正常关闭诊断窗口退出 0。两侧各一次错误程序尝试，缺库时没有 spawn。客户区底部状态栏上方 24px 高区域对照，E3 错 shell 是黑字 583 像素，背景 RGB(9,14,26)。E4 与 AV 同区各有 RGB(247,249,251) 文字 250 像素，逐图可读。
 - end5、6 独立窗各先以错误 cwd 启动失败一次。仅在本案原路径建目录，手动动作点 + 后各成功一次。AV 与 E4 的真实 bash 分别为 671930、672559，回显 1234，总计 7.401、11.058s，客户退出 0，均无残留。首次调度器 143 止于这六项后，未计尚未启动的正控。再独立执行 end7、8，E4 RQ 宿主/消费者/shell 为 672941/673006/673007，AV RQ 为 673468/673513/673522，均完成 cwd、调整、前台中断、427 与退出 37。23.635、20.059s，宿主与客户退出 0，无残留。退出截图 SHA256 分别 5c66e0dd80aed528ddf01860c3ba223284243c0ff1d83b66bbad93b411c99767、a463d786ba3f906381f9db1c9788de5351d2605f204416e821594c22e054c9a2，与 re4 和 re2 对应一致。E4 之外的旧证据仅复用未改路径。
 
-2026-12-20 · stage: review · final needs_fix · ae4bba6，[第二轮](../reviews/plan-029.md)。AC-04、05 和 SD-01 重开 T-04、06。隔离 ef1～4 补核同版的拼音、复制 1234、滚屏回底、切标签和原 shell 继续输入，22.611、23.926、26.292、27.373s。E3 错误 shell 的 efbad 7.212s 确认文字过暗。
+2026-12-20 · stage: review · final needs_fix · ae4bba6，[第二轮](../../reviews/plan-029.md)。AC-04、05 和 SD-01 重开 T-04、06。隔离 ef1～4 补核同版的拼音、复制 1234、滚屏回底、切标签和原 shell 继续输入，22.611、23.926、26.292、27.373s。E3 错误 shell 的 efbad 7.212s 确认文字过暗。
 
 2026-12-20 · stage: work · pass · T-05、06，AC-01～05。以下补测更新前文锁屏记录。ae4bba6 代码冻结，UI-281 已合入，本轮四列的产品输入为 E3，最终提示修订见 E4。V-05 成立范围为 Spark 实机四格基础交互和独立 X11 显示器上的其余交互。清理前可从 plan-artifacts/plan-029/auto-term 查 live2、3、6、5 和 final-replay/e3。Windows、Aunix、安装、语言 AC-04 均未代签。
 
@@ -115,7 +117,7 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - E3 以 ae4bba6 的 git archive 重新执行 V-04，发射 1.529s、原样编译 24.764s、finalize 16.172s、verify 5.320s，均退出 0。8 个源条目与版本逐项同摘要，只有 db.at 和 E2 不同。生成 main.rs SHA256 21a9681fc4c76d09fed7e5918e38210c1369bba672d29e326a3bdd22d285d522，生成锁 cb4bc3e537ae02c18a507d168b01a683b69c1f117858c2dd412bf262dd8251e3 未变。生成器既有命名、未用等 330 项告警两版相同，不改发射物。source 89c4183a4903bdb2ec3f4d63cfbad0bd717052629e5f5bbb1b16dfea618c821b，ELF 0a076c24b07cbd9df89bd0d5b2b00e3340f39eb1952e539c2e1e9680d8257b86，manifest e69c9d42c9b3c8846a46f1d8fc8fa8a29f4cb4edf309181ee99daee8836cf528，release 5b856aa2ab7fe0e95e34855eb56ae533d9c8756bd86370579a5ee18c802dd38e。只读库仍为 decd2294。错 release、改 ELF、缺库、错库均拒绝，5.315、5.330、0.001、0.002s。E3 工具包 8 件清单 SHA256 27a21bca6fc1044d1546957a36bcbe1c2dfad1c392fd8497f6bca3f105dcd2ac，复制前后逐项校验。UI-281 等价合回 9f0a153c。
 - 退出快照修正前在 UI-281 加 d758db8 下，重新跑 E2 和 AV 的双实例。首个排队等空档的命令退出 143，未启动窗口，复跑两组独立端点 t029fv 和 t029fa。无宿主 6.909、10.408s 退出 1。故障世代 456260、461896 各双客户 HostLost 后清场，11.961、19.384s。同名新世代 458609、462280 重连成功，15.371、22.399s。独立窗成对 459971/460585、463899/464322 输入隔离，14.400、21.751s。仅快照查询变更，不触达这些宿主协议和进程路径。
 
-2026-12-20 · stage: review · internal needs_fix · d758db8，见[首轮部分复审](../reviews/plan-029.md)。AC-02、SD-02 双 pane 退出快照未通过，重开 T-04、06。
+2026-12-20 · stage: review · internal needs_fix · d758db8，见[首轮部分复审](../../reviews/plan-029.md)。AC-02、SD-02 双 pane 退出快照未通过，重开 T-04、06。
 
 ### 实施记录
 
