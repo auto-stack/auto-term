@@ -44,7 +44,6 @@ var pane_programs List<str> = []
 var pane_cwds List<str> = []
 var pane_cols List<int> = []
 var pane_rows List<int> = []
-var pane_exited List<bool> = []
 
 // ── Tab 表(zoomed_pane 0 = 无缩放;root_node 0 = 空)───────────────
 var tab_ids List<int> = []
@@ -137,22 +136,6 @@ fn list_remove_int(xs List<int>, idx int) List<int> {
 
 fn list_remove_str(xs List<str>, idx int) List<str> {
     var out List<str> = []
-    var i int = 0
-    var n int = xs.len()
-    loop {
-        if i >= n {
-            break
-        }
-        if i != idx {
-            out.push(xs.get(i))
-        }
-        i = i + 1
-    }
-    return out
-}
-
-fn list_remove_bool(xs List<bool>, idx int) List<bool> {
-    var out List<bool> = []
     var i int = 0
     var n int = xs.len()
     loop {
@@ -329,7 +312,6 @@ fn remove_pane_at(pi int) int {
     pane_cwds = list_remove_str(pane_cwds, pi)
     pane_cols = list_remove_int(pane_cols, pi)
     pane_rows = list_remove_int(pane_rows, pi)
-    pane_exited = list_remove_bool(pane_exited, pi)
     return 1
 }
 
@@ -856,7 +838,6 @@ fn spawn_pane_into_tab(tab_id int, axis int, profile str) int {
     pane_cwds.push("")
     pane_cols.push(100)
     pane_rows.push(30)
-    pane_exited.push(false)
 
     var leaf int = next_node_id
     next_node_id = next_node_id + 1
@@ -1350,7 +1331,8 @@ pub fn mux_snapshot() str {
         out = out + ",\"key\":\"" + pane_keys.get(i) + "\""
         out = out + ",\"tab\":" + pane_tab_ids.get(i).str()
         out = out + ",\"exited\":"
-        if pane_exited.get(i) {
+        // Hidden panes can exit without becoming the focused terminal.
+        if engine_is_exited(pane_handles.get(i)) {
             out = out + "true"
         } else {
             out = out + "false"
