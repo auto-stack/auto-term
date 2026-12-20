@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 5
+current_step: 3
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -86,13 +86,15 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [✅] T-01 work · 确认后登记独立 main 和材料区，冻结来源，复现构建、加载与工具边界。V-01、04，AC-01。
 - [✅] T-02 work · 接 T-01，改 crates/autoterm-config 和 autoterm-core/src/ffi.rs 的 Linux shell、目录与配置，实测 Linux 动态库和现有 ABI。V-01、02，AC-01、02。
 - [✅] T-03 work · 接 T-02，核 pty.rs、ffi.rs 的退出、读线程、中断与失败清理，新增 tests/linux_pty.rs 及动态调用回归。V-02、03，AC-02、03。
-- [✅] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
+- [ ] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
 - [ ] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
-- [✅] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
+- [ ] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
 - [ ] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
 - [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
 ## 9. 复审记录
+
+2026-12-20 · stage: review · internal needs_fix · d758db8，见[首轮部分复审](../reviews/plan-029.md)。AC-02、SD-02 双 pane 退出快照未通过，重开 T-04、06。
 
 ### 实施记录
 
