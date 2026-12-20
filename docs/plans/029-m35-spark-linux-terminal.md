@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-029
-status: executing
+status: execution_done
 feature_name: M3.5 S5b AutoTerm · Spark Linux ARM64 终端
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 4
+current_step: 6
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -87,12 +87,17 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [✅] T-02 work · 接 T-01，改 crates/autoterm-config 和 autoterm-core/src/ffi.rs 的 Linux shell、目录与配置，实测 Linux 动态库和现有 ABI。V-01、02，AC-01、02。
 - [✅] T-03 work · 接 T-02，核 pty.rs、ffi.rs 的退出、读线程、中断与失败清理，新增 tests/linux_pty.rs 及动态调用回归。V-02、03，AC-02、03。
 - [✅] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
-- [ ] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
-- [ ] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
+- [✅] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
+- [✅] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
 - [ ] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
 - [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
 ## 9. 复审记录
+
+2026-12-20 · stage: work · pass · T-05、06，AC-01～05。以下补测更新前文锁屏记录。ae4bba6 代码冻结，UI-281 已合入，四列的最终产品输入以 E3 为准。V-05 成立范围为 Spark 实机四格基础交互和独立 X11 显示器上的其余交互。清理前可从 plan-artifacts/plan-029/auto-term 查 live2、3、6、5 和 final-replay/e3。Windows、Aunix、安装、语言 AC-04 均未代签。
+
+- 复查 NOTES-009 已归档，Xorg 会话 9776，Active=yes、LockedHint=no，空闲超过 25s（后两格提高至 45s），无其他 auto-ui-tool。只对自有焦点窗口逐键验 PID、前台、可见、锁状态，应用进程 XMODIFIERS=@im=none，GTK_IM_MODULE=xim。客户端截图只取本案窗口，不改变系统输入法，不访问实体桌面剪贴板。首次 live4 失焦保护中止，PID 641698、641786、641822 和 pts/3 均消失。空档重跑 live6 通过。
+- AV 独立 live2 的窗口所有者、映射进程和 bash 分别 636118、636118、636149。AV RQ live3 为 638991、639058、639145。A2R 独立 live6 为 643485、643485、643486。A2R RQ live5 为 645950、646158、646159。每轮新实例，XID 102760450 顺序复用，按本代进程及 PTY 核身，RQ 端点 term029-live3 和 term029-live5 验监听。每格执行 echo 1234、pwd，确认「测 试」，两次 stty size 分别 26×82 → 17×51、26×82 → 17×51、38×103 → 16×51、39×103 → 17×51。sleep 20 真实 PID 637554、640276、644682、646421，中断后同 shell 回显 427 和退出 37，关窗后宿主、客户均退出 0，shell、tty 和自有 XID 均消失。全程 20.469、21.442、23.845、25.327s。只在私有 X11 核拼音中文、emoji、剪贴板、滚动与双实例，实机桌面的系统输入法和剪贴板未验。
 
 2026-12-20 · stage: work · repair · ae4bba6c8d9fae3486c81c5ad129ebf50b775548。app/src/back/db.at 移除只写 false 的 pane_exited 和专属删除函数，mux_snapshot 按各自引擎句柄采样。新增 app/tests/linux_mux.rs，emit 后另取工程副本，将本文件放到 tests/，设置绝对 AUTOTERM_ENGINE_DLL 与 AUTOTERM_CONFIG 指向隔离 bash profile，cargo test --locked --offline -j4 --test linux_mux --no-run 后执行测试二进制 --test-threads=1。E2 双 pane 反例见首轮，E3 同一断言制备 25.529s，执行 1/1 0.154s，退出 0。活/退、切焦点、切标签、释放均通过。crates、核心库及配置、侧车、前端、UI 工具未变，沿用 V-01～03 与 UI 证据。
 
@@ -129,7 +134,7 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 
 | 平台与接收方 | 构建、启动和交互 | 安装、恢复、进程与重验条件 |
 |---|---|---|
-| spark_native · Spark aarch64 Linux X11 · AutoTerm、AutoUI | 上述版本的同源构建、PTY、AV 和未签名 A2R 开发包已验。私有 X11 四格实跑如上。物理首窗启动，交互首败，锁屏待验 | 未安装，未改系统，无安装恢复结果。原生桌面需已授权、解锁、空闲且与 NOTES-009 错峰，逐格核焦点、输入、交互和关窗，不读写用户剪贴板 |
+| spark_native · Spark aarch64 Linux X11 · AutoTerm、AutoUI | 上述版本的同源构建、PTY、AV 和未签名 A2R 开发包已验。私有 X11 四格实跑如上。物理首窗交互首败，解锁后 live2、3、6、5 四格基础交互通过 | 未安装，未改系统，无安装恢复结果。重验原生桌面需已授权、解锁、空闲且与其他案错峰，逐格核焦点、输入、交互和关窗，不读写用户剪贴板 |
 | aunix_ssh · Aunix x86_64 SSH · OS-102 V-09 | 同版本重建 x64 引擎与 ELF，核来源、依赖、bash/ash、PTY 和失败恢复。构建、启动、交互未验，进程与摘要为空 | 安装和恢复未验。等待对应 x64 环境，SSH 仅验非图形路径 |
 | windows_native · Windows x64 ConPTY · UI-278 | 同版本重建 DLL 与辅助程序，核配置、独立窗、RQ、Ctrl+C 和退出。本轮构建、启动、交互未验，进程与摘要为空 | 安装和恢复未验。由 Windows 本机补验同版 UI、语言生成器、终端与工具 |
 | aunix_wayland · Aunix x86_64 COSMIC · OS-102 V-07 | 同版 x64 整包与只读库，构建、启动、输入法、选中复制、四格交互未验，进程与摘要为空 | 待真实安装、采用与回滚环境，核前后版本、窗口所有者和清场。OS-100 Counter/Notes 不覆盖本品 |
@@ -142,4 +147,4 @@ spark_weston、arm_guest 实验项未跑。换源码、锁、工具、库、包�
 
 ## 10. 待澄清事项
 
-AutoShell 与 Fcitx5 已具备。T-05 待解锁空档补测或明确裁定私有 X11 的验收范围。PLAN-1410 的 Windows 门独立交接。
+AutoShell 与 Fcitx5 已具备。已完成解锁时段的自有窗口补测，私有 X11 的隔离输入与复制单列。PLAN-1410 的 Windows 门独立交接。
