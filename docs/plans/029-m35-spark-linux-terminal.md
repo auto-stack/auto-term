@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-029
-status: executing
+status: execution_done
 feature_name: M3.5 S5b AutoTerm · Spark Linux ARM64 终端
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 4
+current_step: 6
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -39,7 +39,7 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [AutoOS §§1、2.1](../../../auto-os/AGENTS.md) 规定独立 clone 的 main 单写。产品无 AGENTS、分号脚本或 .next-id，现有 docs/plans/archived/001～028，远端仅 main，空在途目录。取 029，按产品既有 archived/ 归档。主办树 ~/autostack/auto-term，独立 .git，无 alternates 或链接。AutoOS 6d4f16d 的组合目录为空，gitlink、官方 main、独立仓初始 HEAD 均为 a6a554bbc18b632db2fcdad2ff30608bd1303d34。登记 auto-term，apps/auto-term/app，17400/17401 预留，无 daemon，app/pac.at 为 vm、rust API、desktop_api av，入口 app/src/front/app.at。原 Cargo.lock SHA256 bc2d7d2eea9a6e9f609f314df69e70816066111667e0177aa6446528582c594f。
 - [入口契约](../specs/app-unified-entry.md)、[mux](../specs/terminal-mux-model.md)、[债务 #8](../../DEBTS.md)、[025](archived/025-scroll-render-and-shell-profiles.md)、[028](archived/028-split-resize-chain-revival.md)。README 仅称 Windows 已验。现有 live_pty、pty_lifecycle 使用 cmd，app/tests/ace_acceptance.py 默认 Windows。不能据此认定 Linux 已可用。
 - B08 现有可追路径为 crates/autoterm-core/src/{ffi,pty}.rs 的 spawn_ex → spawn_in → openpty/resize/try_wait，非 Windows 中断写 0x03。default_shell 仍 COMSPEC/cmd，退出仅 bool。autoterm-config 默认读 exe 旁，app/term.rs 预期 DLL。auto-lang@52ad00c 的 crates/auto-terminal-core/src/engine.rs 接 AUTOTERM_ENGINE_DLL，缺省只搜 DLL。auto-ui@c2234fe 的 terminal_provider.rs 配置查询返回空，av_backend/host/terminal.rs 委托 provider。优先以产品内兼容方式接既有协议，未发现 B08 跨产品共同验收，不签设置侧。
-- [UI-277 §5](../../../auto-ui/docs/plans/archive/277-m35-spark-counter-four-modes.md) 和[窗口指南](../../../auto-ui/docs/guides/spark-counter-matrix.md)提供身份模板。[OS-100 §§1、5](../../../auto-os/docs/plans/100-m35-aunix-desktop-release-adoption.md) 的 H2/H3 面向 x64 Counter、Notes，不提供 AutoTerm ARM64 实包。AutoMan 初核 664b9ad。只读取依赖，未经对应授权不改框架、gitlink、系统配置或任何他案，不发布、不推送。
+- [UI-277 §5](../../../auto-ui/docs/plans/archive/277-m35-spark-counter-four-modes.md) 和[窗口指南](../../../auto-ui/docs/guides/spark-counter-matrix.md)提供身份模板。[OS-100 §§1、5](../../../auto-os/docs/plans/archive/100-m35-aunix-desktop-release-adoption.md) 的 H2/H3 面向 x64 Counter、Notes，不提供 AutoTerm ARM64 实包。AutoMan 初核 664b9ad。只读取依赖，未经对应授权不改框架、gitlink、系统配置或任何他案，不发布、不推送。
 - 委派要求先呈示计划，获确认后实施。与 NOTES-009 错峰使用原生桌面，重编译避开 S3e 正式计量和其他繁忙窗口。OS-100、Lang-1406 分属其他会话。
 
 ## 5. 详细设计
@@ -86,17 +86,24 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [✅] T-01 work · 确认后登记独立 main 和材料区，冻结来源，复现构建、加载与工具边界。V-01、04，AC-01。
 - [✅] T-02 work · 接 T-01，改 crates/autoterm-config 和 autoterm-core/src/ffi.rs 的 Linux shell、目录与配置，实测 Linux 动态库和现有 ABI。V-01、02，AC-01、02。
 - [✅] T-03 work · 接 T-02，核 pty.rs、ffi.rs 的退出、读线程、中断与失败清理，新增 tests/linux_pty.rs 及动态调用回归。V-02、03，AC-02、03。
-- [ ] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
+- [✅] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
 - [✅] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
-- [ ] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
+- [✅] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
 - [ ] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
 - [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
 ## 9. 复审记录
 
+2026-12-20 · stage: work · repair pass · 722a6d991ed0900c2cd9250b2c5a556e6fcb9c8f。AC-04、05 与 SD-01。失败提示使用主题 text-sm text-foreground，区分恢复原路径后点 + 与库或配置变更后重启。DEBTS #8 分开实体桌面与隔离输入。rustfmt --check 覆盖新文件、侧车、配置、核心和改动的 PTY 组，ash_integration 的既有整文件格式差异保留。git diff --check 干净。
+
+- E4 是最终开发包。只读抽取 UI 9f0a153c、Lang feeaa232c、Down 48cd962、Web 10db131 到本案 rt 下，使用相同已核工具、核心库与原样 app。V-04 发射 1.441s，专用目标离线锁定编译 132.141s，finalize 16.183s，verify 5.332s，均退出 0。对 E3 的 3342 行发射代码逐行核对，只有第 799 行的失败提示不同。源码 8 项同摘要，仅前端相对 E3 变化。生成锁不变，保留生成器既有 330 项警告、依赖告警及 themes 内联跳过记录，未改生成物。正常态四格实机沿用 E3 与同版 AV 实测，不将 E4 记为重复的实体桌面测试。
+- 源 bce475d06e1a2984225759e6a4ab1d6b8882285badffb97086ded5a6a3c13505，生成 main.rs e6b6702ae072bb92ccb29591a19cb8e5ccbdb34aba95e1c6ee113ffb94681157，AArch64 ELF 7595175afffa5fd3bcdf9f91abe11b0a6a5b17d33ce6447d0690a1a3cda48f8c，manifest 7ad4027a92dd3a8f167ddeca42276c6f1fe154a2b0dc6877472be134c85ce68e，release c9318a35655cbd8a956452628a8198522bd4d6cdbbe86639fc61aeef530b5195。随包库模式 0444，inode 28599915，哈希同 V-01。final-e4.sha256 清单 183ea64a508daebc05c144a4d0fab6cd1509a6de46f3ab5a1439f5a77605d7f3，8 件全过。旧 release、错 ELF、缺库、改库 5.381、5.317、0.002、0.002s 按原门分别退出 1。
+- 私有 X11 的 end1～4 依次 AV 错 shell、AV 缺显式库、A2R 错 shell、直接启动仅复制相同 ELF 的隔离缺库反例。反例不算验包通过。各 4.302、3.636、7.342、1.876s，均未起 shell，正常关闭诊断窗口退出 0。两侧各一次错误程序尝试，缺库时没有 spawn。客户区底部状态栏上方 24px 高区域对照，E3 错 shell 是黑字 583 像素，背景 RGB(9,14,26)。E4 与 AV 同区各有 RGB(247,249,251) 文字 250 像素，逐图可读。
+- end5、6 独立窗各先以错误 cwd 启动失败一次。仅在本案原路径建目录，手动动作点 + 后各成功一次。AV 与 E4 的真实 bash 分别为 671930、672559，回显 1234，总计 7.401、11.058s，客户退出 0，均无残留。首次调度器 143 止于这六项后，未计尚未启动的正控。再独立执行 end7、8，E4 RQ 宿主/消费者/shell 为 672941/673006/673007，AV RQ 为 673468/673513/673522，均完成 cwd、调整、前台中断、427 与退出 37。23.635、20.059s，宿主与客户退出 0，无残留。退出截图 SHA256 分别 5c66e0dd80aed528ddf01860c3ba223284243c0ff1d83b66bbad93b411c99767、a463d786ba3f906381f9db1c9788de5351d2605f204416e821594c22e054c9a2，与 re4 和 re2 对应一致。E4 之外的旧证据仅复用未改路径。
+
 2026-12-20 · stage: review · final needs_fix · ae4bba6，[第二轮](../reviews/plan-029.md)。AC-04、05 和 SD-01 重开 T-04、06。隔离 ef1～4 补核同版的拼音、复制 1234、滚屏回底、切标签和原 shell 继续输入，22.611、23.926、26.292、27.373s。E3 错误 shell 的 efbad 7.212s 确认文字过暗。
 
-2026-12-20 · stage: work · pass · T-05、06，AC-01～05。以下补测更新前文锁屏记录。ae4bba6 代码冻结，UI-281 已合入，四列的最终产品输入以 E3 为准。V-05 成立范围为 Spark 实机四格基础交互和独立 X11 显示器上的其余交互。清理前可从 plan-artifacts/plan-029/auto-term 查 live2、3、6、5 和 final-replay/e3。Windows、Aunix、安装、语言 AC-04 均未代签。
+2026-12-20 · stage: work · pass · T-05、06，AC-01～05。以下补测更新前文锁屏记录。ae4bba6 代码冻结，UI-281 已合入，本轮四列的产品输入为 E3，最终提示修订见 E4。V-05 成立范围为 Spark 实机四格基础交互和独立 X11 显示器上的其余交互。清理前可从 plan-artifacts/plan-029/auto-term 查 live2、3、6、5 和 final-replay/e3。Windows、Aunix、安装、语言 AC-04 均未代签。
 
 - 复查 NOTES-009 已归档，Xorg 会话 9776，Active=yes、LockedHint=no，空闲超过 25s（后两格提高至 45s），无其他 auto-ui-tool。只对自有焦点窗口逐键验 PID、前台、可见、锁状态，应用进程 XMODIFIERS=@im=none，GTK_IM_MODULE=xim。客户端截图只取本案窗口，不改变系统输入法，不访问实体桌面剪贴板。首次 live4 失焦保护中止，PID 641698、641786、641822 和 pts/3 均消失。空档重跑 live6 通过。
 - AV 独立 live2 的窗口所有者、映射进程和 bash 分别 636118、636118、636149。AV RQ live3 为 638991、639058、639145。A2R 独立 live6 为 643485、643485、643486。A2R RQ live5 为 645950、646158、646159。每轮新实例，XID 102760450 顺序复用，按本代进程及 PTY 核身，RQ 端点 term029-live3 和 term029-live5 验监听。每格执行 echo 1234、pwd，确认「测 试」，两次 stty size 分别 26×82 → 17×51、26×82 → 17×51、38×103 → 16×51、39×103 → 17×51。sleep 20 真实 PID 637554、640276、644682、646421，中断后同 shell 回显 427 和退出 37，关窗后宿主、客户均退出 0，shell、tty 和自有 XID 均消失。全程 20.469、21.442、23.845、25.327s。只在私有 X11 核拼音中文、emoji、剪贴板、滚动与双实例，实机桌面的系统输入法和剪贴板未验。
