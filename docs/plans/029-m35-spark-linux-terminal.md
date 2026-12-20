@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 3
+current_step: 4
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -86,13 +86,18 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [✅] T-01 work · 确认后登记独立 main 和材料区，冻结来源，复现构建、加载与工具边界。V-01、04，AC-01。
 - [✅] T-02 work · 接 T-01，改 crates/autoterm-config 和 autoterm-core/src/ffi.rs 的 Linux shell、目录与配置，实测 Linux 动态库和现有 ABI。V-01、02，AC-01、02。
 - [✅] T-03 work · 接 T-02，核 pty.rs、ffi.rs 的退出、读线程、中断与失败清理，新增 tests/linux_pty.rs 及动态调用回归。V-02、03，AC-02、03。
-- [ ] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
+- [✅] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
 - [ ] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
 - [ ] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
 - [ ] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
 - [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
 ## 9. 复审记录
+
+2026-12-20 · stage: work · repair · ae4bba6c8d9fae3486c81c5ad129ebf50b775548。app/src/back/db.at 移除只写 false 的 pane_exited 和专属删除函数，mux_snapshot 按各自引擎句柄采样。新增 app/tests/linux_mux.rs，emit 后另取工程副本，将本文件放到 tests/，设置绝对 AUTOTERM_ENGINE_DLL 与 AUTOTERM_CONFIG 指向隔离 bash profile，cargo test --locked --offline -j4 --test linux_mux --no-run 后执行测试二进制 --test-threads=1。E2 双 pane 反例见首轮，E3 同一断言制备 25.529s，执行 1/1 0.154s，退出 0。活/退、切焦点、切标签、释放均通过。crates、核心库及配置、侧车、前端、UI 工具未变，沿用 V-01～03 与 UI 证据。
+
+- E3 以 ae4bba6 的 git archive 重新执行 V-04，发射 1.529s、原样编译 24.764s、finalize 16.172s、verify 5.320s，均退出 0。8 个源条目与版本逐项同摘要，只有 db.at 和 E2 不同。生成 main.rs SHA256 21a9681fc4c76d09fed7e5918e38210c1369bba672d29e326a3bdd22d285d522，生成锁 cb4bc3e537ae02c18a507d168b01a683b69c1f117858c2dd412bf262dd8251e3 未变。生成器既有命名、未用等 330 项告警两版相同，不改发射物。source 89c4183a4903bdb2ec3f4d63cfbad0bd717052629e5f5bbb1b16dfea618c821b，ELF 0a076c24b07cbd9df89bd0d5b2b00e3340f39eb1952e539c2e1e9680d8257b86，manifest e69c9d42c9b3c8846a46f1d8fc8fa8a29f4cb4edf309181ee99daee8836cf528，release 5b856aa2ab7fe0e95e34855eb56ae533d9c8756bd86370579a5ee18c802dd38e。只读库仍为 decd2294。错 release、改 ELF、缺库、错库均拒绝，5.315、5.330、0.001、0.002s。E3 工具包 8 件清单 SHA256 27a21bca6fc1044d1546957a36bcbe1c2dfad1c392fd8497f6bca3f105dcd2ac，复制前后逐项校验。UI-281 等价合回 9f0a153c。
+- 退出快照修正前在 UI-281 加 d758db8 下，重新跑 E2 和 AV 的双实例。首个排队等空档的命令退出 143，未启动窗口，复跑两组独立端点 t029fv 和 t029fa。无宿主 6.909、10.408s 退出 1。故障世代 456260、461896 各双客户 HostLost 后清场，11.961、19.384s。同名新世代 458609、462280 重连成功，15.371、22.399s。独立窗成对 459971/460585、463899/464322 输入隔离，14.400、21.751s。仅快照查询变更，不触达这些宿主协议和进程路径。
 
 2026-12-20 · stage: review · internal needs_fix · d758db8，见[首轮部分复审](../reviews/plan-029.md)。AC-02、SD-02 双 pane 退出快照未通过，重开 T-04、06。
 
