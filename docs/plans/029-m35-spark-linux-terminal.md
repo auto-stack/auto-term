@@ -1,12 +1,12 @@
 ---
 plan_id: PLAN-029
-status: execution_done
+status: executing
 feature_name: M3.5 S5b AutoTerm · Spark Linux ARM64 终端
 author: [Codex]
 created_at: 2026-12-20
 updated_at: 2026-12-20
 plan_revision: 1
-current_step: 6
+current_step: 4
 total_steps: 8
 supersedes_spec_components:
   - docs/specs/app-unified-entry.md
@@ -86,13 +86,15 @@ Spark 原生 aarch64-unknown-linux-gnu、Rust/Cargo、libloading、portable-pty�
 - [✅] T-01 work · 确认后登记独立 main 和材料区，冻结来源，复现构建、加载与工具边界。V-01、04，AC-01。
 - [✅] T-02 work · 接 T-01，改 crates/autoterm-config 和 autoterm-core/src/ffi.rs 的 Linux shell、目录与配置，实测 Linux 动态库和现有 ABI。V-01、02，AC-01、02。
 - [✅] T-03 work · 接 T-02，核 pty.rs、ffi.rs 的退出、读线程、中断与失败清理，新增 tests/linux_pty.rs 及动态调用回归。V-02、03，AC-02、03。
-- [✅] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
+- [ ] T-04 work · 接 T-01～03，沿 app/term.rs、app/src/back/db.at、app/src/front/app.at 核真实消费、加载诊断、退出显示和包路径，按需修产品。V-01、04，AC-01、04。
 - [✅] T-05 work · 接 T-04，错峰原生四格核交互、失联和重开。V-05，AC-03、04。
-- [✅] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
+- [ ] T-06 work · 按已验路径复跑受影响组，更新 README、DEBTS 和本案四列，冻结本地提交交复审。V-01～05，AC-05。
 - [ ] T-07 review · 接 T-06，冻结写入，独立复核源码、契约、反例和真实窗口证据。V-06，AC-06。
 - [ ] T-08 merge · 接 T-07，核冻结并集、沉淀 SD、归档至 docs/plans/archived/、对账并仅清理本案。V-06，AC-07。
 
 ## 9. 复审记录
+
+2026-12-20 · stage: review · final needs_fix · ae4bba6，[第二轮](../reviews/plan-029.md)。AC-04、05 和 SD-01 重开 T-04、06。隔离 ef1～4 补核同版的拼音、复制 1234、滚屏回底、切标签和原 shell 继续输入，22.611、23.926、26.292、27.373s。E3 错误 shell 的 efbad 7.212s 确认文字过暗。
 
 2026-12-20 · stage: work · pass · T-05、06，AC-01～05。以下补测更新前文锁屏记录。ae4bba6 代码冻结，UI-281 已合入，四列的最终产品输入以 E3 为准。V-05 成立范围为 Spark 实机四格基础交互和独立 X11 显示器上的其余交互。清理前可从 plan-artifacts/plan-029/auto-term 查 live2、3、6、5 和 final-replay/e3。Windows、Aunix、安装、语言 AC-04 均未代签。
 
