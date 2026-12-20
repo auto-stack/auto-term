@@ -187,6 +187,7 @@ impl Drop for Engine {
     }
 }
 
+#[cfg(windows)]
 fn dll_path() -> PathBuf {
     if let Ok(p) = std::env::var("AUTOTERM_ENGINE_DLL") {
         return PathBuf::from(p);
@@ -200,7 +201,21 @@ fn dll_path() -> PathBuf {
         .join("target/debug/autoterm_core.dll")
 }
 
-/// 轮询直到快照任一行包含 needle 或超时(500ms 步进)。
+#[cfg(target_os = "linux")]
+fn dll_path() -> PathBuf {
+    if let Ok(p) = std::env::var("AUTOTERM_ENGINE_DLL") {
+        return PathBuf::from(p);
+    }
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    manifest
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("target/debug/libautoterm_core.so")
+}
+
+/// 轮询直到快照任一行包含 needle 或超时(500ms 步进; Linux 测试另用快速 poll)。
 fn wait_for_text(engine: &mut Engine, needle: &str, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
@@ -213,6 +228,20 @@ fn wait_for_text(engine: &mut Engine, needle: &str, timeout: Duration) -> bool {
     false
 }
 
+#[cfg(target_os = "linux")]
+fn wait_for_text_fast(engine: &mut Engine, needle: &str, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        engine.feed();
+        if engine.snapshot().iter().any(|l| l.contains(needle)) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+#[cfg(windows)]
 #[test]
 fn ffi_echo_resize_interrupt_round_trip() {
     let mut engine = Engine::load();
@@ -273,6 +302,7 @@ fn ffi_echo_resize_interrupt_round_trip() {
 // ============================================================================
 
 /// cwd 生效:`cmd /c cd` 回显的目录 = spawn_ex 传入的 cwd(非宿主 cwd)。
+#[cfg(windows)]
 #[test]
 fn spawn_ex_cwd_takes_effect() {
     let dir = std::env::temp_dir().join(format!("at_spawn_ex_cwd_{}", std::process::id()));
@@ -295,6 +325,7 @@ fn spawn_ex_cwd_takes_effect() {
 
 /// argv 生效:`cmd /c echo <marker>`——argv 未透传时 cmd 只会开交互
 /// shell,marker 永不出现。
+#[cfg(windows)]
 #[test]
 fn spawn_ex_argv_takes_effect() {
     let mut engine = Engine::load_ex("cmd", &["/c", "echo", "argv_ok_marker"], None);
@@ -306,6 +337,7 @@ fn spawn_ex_argv_takes_effect() {
 
 /// 双柄隔离:spawn_ex 两个会话,A 写入的回显不得串进 B 的网格,反之亦然
 /// (AC-02 多会话并存互不干扰)。
+#[cfg(windows)]
 #[test]
 fn spawn_ex_two_handles_isolated() {
     let mut a = Engine::load_ex("cmd", &[], None);
@@ -409,5 +441,198 @@ fn set_palette_per_handle_contract() {
             wait_for_text(&mut engine, "palette_set_ok", Duration::from_secs(20)),
             "set_palette 后会话失效"
         );
+    }
+}
+
+// ============================================================================
+// PLAN-030 (M3 B08): Linux libautoterm_core.so FFI dual-session & negative tests
+// ============================================================================
+
+#[cfg(target_os = "linux")]
+mod linux_ffi {
+    use super::*;
+
+    type ShellPid = unsafe extern "C" fn(*mut core::ffi::c_void) -> c_int;
+
+    fn open_fd_count() -> usize {
+        std::fs::read_dir("/proc/self/fd").unwrap().count()
+    }
+
+    fn find_sleep_in_session(session_pid: u32) -> Option<u32> {
+        let entries = std::fs::read_dir("/proc").ok()?;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(pid_str) = name.to_str() else { continue };
+            let Ok(pid) = pid_str.parse::<u32>() else { continue };
+            let exe = std::fs::read_link(entry.path().join("exe")).ok();
+            if !exe.is_some_and(|p| p.ends_with("sleep")) {
+                continue;
+            }
+            let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+                continue;
+            };
+            let Some(after) = stat.rsplit(") ").next() else {
+                continue;
+            };
+            let fields: Vec<&str> = after.split_whitespace().collect();
+            if fields.get(3).and_then(|s| s.parse::<u32>().ok()) == Some(session_pid) {
+                return Some(pid);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn linux_ffi_dual_sessions_cwd_resize_utf8_interrupt_exit37_and_reopen() {
+        let base = std::env::temp_dir().join(format!("autoterm_ffi_dual_{}", std::process::id()));
+        let dir_a = base.join("终端甲 dir");
+        let dir_b = base.join("终端乙 dir");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&dir_a).unwrap();
+        std::fs::create_dir_all(&dir_b).unwrap();
+
+        let dll = dll_path();
+        let mut a = Engine::load_ex("/bin/bash", &["--noprofile", "--norc", "-i"], Some(&dir_a));
+        let mut b = Engine::load_ex("/bin/bash", &["--noprofile", "--norc", "-i"], Some(&dir_b));
+
+        // Verify the exact selected library is mapped in /proc/self/maps.
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+        let canon = std::fs::canonicalize(&dll).unwrap();
+        assert!(
+            maps.contains(&canon.to_string_lossy().into_owned()),
+            "expected mapped library {:?} in /proc/self/maps",
+            canon
+        );
+
+        let shell_pid_fn: Symbol<ShellPid> =
+            unsafe { a.lib.get(b"autoterm_engine_shell_pid\0").unwrap() };
+        let pid_a = unsafe { shell_pid_fn(a.handle) } as u32;
+        assert!(pid_a > 0);
+
+        // Two distinct sizes read back via `stty size`, plus UTF-8 markers & isolated pwd.
+        unsafe { (a.resize)(a.handle, 100, 30) };
+        unsafe { (b.resize)(b.handle, 92, 16) };
+        a.write("stty -echo; PS1=''; pwd; stty size; printf 'FFI_A=中文甲\\n'\r");
+        b.write("stty -echo; PS1=''; pwd; stty size; printf 'FFI_B=中文乙\\n'\r");
+
+        assert!(wait_for_text_fast(&mut a, "30 100", Duration::from_secs(3)));
+        assert!(wait_for_text_fast(&mut b, "16 92", Duration::from_secs(3)));
+        // alacritty_terminal inserts a spacer cell after each wide CJK glyph.
+        let wait_compact = |e: &mut Engine, needle: &str| {
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < deadline {
+                e.feed();
+                if e.snapshot().iter().any(|l| l.replace(' ', "").contains(needle)) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            false
+        };
+        assert!(wait_compact(&mut a, "FFI_A=中文甲"));
+        assert!(wait_compact(&mut b, "FFI_B=中文乙"));
+
+        let snap_a = a.snapshot().join("\n").replace(' ', "");
+        let snap_b = b.snapshot().join("\n").replace(' ', "");
+        assert!(snap_a.contains("终端甲") && !snap_a.contains("FFI_B") && !snap_a.contains("终端乙"));
+        assert!(snap_b.contains("终端乙") && !snap_b.contains("FFI_A") && !snap_b.contains("终端甲"));
+
+        // Foreground sleep 30 + interrupt -> sleep dies, shell survives with status 130.
+        a.write("/bin/sleep 30\r");
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let sleep_pid = loop {
+            if let Some(pid) = find_sleep_in_session(pid_a) {
+                break pid;
+            }
+            assert!(Instant::now() < deadline, "sleep 30 did not start");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let intr = unsafe { (a.interrupt)(a.handle) };
+        assert_eq!(intr, 1);
+        a.write("printf '\\nINT_RC=%s ALIVE=%s\\n' \"$?\" \"$$\"\r");
+        assert!(wait_for_text_fast(&mut a, &format!("INT_RC=130 ALIVE={pid_a}"), Duration::from_secs(3)));
+        assert!(!std::path::Path::new(&format!("/proc/{sleep_pid}")).exists());
+
+        // exit 37 visible in Linux status line and is_exited == 1.
+        a.write("exit 37\r");
+        let exit_deadline = Instant::now() + Duration::from_secs(3);
+        while a.exited() != 1 {
+            a.feed();
+            assert!(Instant::now() < exit_deadline, "session A did not exit");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(wait_for_text_fast(&mut a, "[AutoTerm exit: 37]", Duration::from_secs(3)));
+
+        // Sequential destroy and reopen must contain no old markers.
+        drop(a);
+        let mut c = Engine::load_ex("/bin/bash", &["--noprofile", "--norc", "-i"], Some(&dir_a));
+        c.write("stty -echo; PS1=''; printf 'FFI_C=fresh\\n'\r");
+        assert!(wait_for_text_fast(&mut c, "FFI_C=fresh", Duration::from_secs(3)));
+        let snap_c = c.snapshot().join("\n");
+        assert!(!snap_c.contains("FFI_A") && !snap_c.contains("FFI_B") && !snap_c.contains("exit: 37"));
+
+        drop(b);
+        drop(c);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn linux_ffi_negative_controls_and_fg_job_cleanup() {
+        let dll = dll_path();
+        let lib = unsafe { Library::new(&dll).unwrap() };
+        unsafe {
+            let spawn_ex: Symbol<SpawnEx> = lib.get(b"autoterm_engine_spawn_ex\0").unwrap();
+            let write_input: Symbol<WriteInput> = lib.get(b"autoterm_engine_write_input\0").unwrap();
+            let is_exited: Symbol<IsExited> = lib.get(b"autoterm_engine_is_exited\0").unwrap();
+            let interrupt: Symbol<Interrupt> = lib.get(b"autoterm_engine_interrupt\0").unwrap();
+            let shell_pid: Symbol<ShellPid> = lib.get(b"autoterm_engine_shell_pid\0").unwrap();
+            let free: Symbol<Free> = lib.get(b"autoterm_engine_free\0").unwrap();
+
+            // Null-handle sentinels.
+            assert_eq!(is_exited(std::ptr::null_mut()), -1);
+            assert_eq!(interrupt(std::ptr::null_mut()), -1);
+            assert_eq!(shell_pid(std::ptr::null_mut()), -1);
+            free(std::ptr::null_mut());
+
+            // Bad program and bad cwd fail closed returning NULL.
+            let bad_prog = CString::new("/nonexistent/term030-shell").unwrap();
+            assert!(spawn_ex(bad_prog.as_ptr(), std::ptr::null(), 0, std::ptr::null(), 80, 24).is_null());
+            let bash = CString::new("/bin/bash").unwrap();
+            let bad_cwd = CString::new("/dev/null").unwrap();
+            assert!(spawn_ex(bash.as_ptr(), std::ptr::null(), 0, bad_cwd.as_ptr(), 80, 24).is_null());
+
+            // Active HUP-ignoring foreground sleep 30 cleaned on free; FD count returns to baseline.
+            let baseline_fds = open_fd_count();
+            let args = [
+                CString::new("--noprofile").unwrap(),
+                CString::new("--norc").unwrap(),
+                CString::new("-i").unwrap(),
+            ];
+            let argv: Vec<*const c_char> = args.iter().map(|s| s.as_ptr()).collect();
+            let h = spawn_ex(bash.as_ptr(), argv.as_ptr(), argv.len() as c_int, std::ptr::null(), 80, 24);
+            assert!(!h.is_null());
+            let pid = shell_pid(h) as u32;
+            let slave = std::fs::read_link(format!("/proc/{pid}/fd/0")).unwrap();
+            let cmd = b"stty -echo; PS1=''; (trap '' HUP; exec /bin/sleep 30)\r";
+            write_input(h, cmd.as_ptr(), cmd.len());
+
+            let deadline = Instant::now() + Duration::from_secs(3);
+            let sleep_pid = loop {
+                if let Some(sp) = find_sleep_in_session(pid) {
+                    break sp;
+                }
+                assert!(Instant::now() < deadline, "HUP-ignoring sleep did not start");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            free(h);
+            assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
+            assert!(!std::path::Path::new(&format!("/proc/{sleep_pid}")).exists());
+            assert!(!slave.exists());
+            assert!(
+                open_fd_count() <= baseline_fds,
+                "fd count leaked: baseline={baseline_fds} after={}",
+                open_fd_count()
+            );
+        }
     }
 }

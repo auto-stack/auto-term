@@ -167,3 +167,119 @@ fn close_joins_reader_even_when_slave_is_held_open() {
     assert!(!slave.exists(), "reader kept its master open");
     drop(held);
 }
+
+fn open_fd_count() -> usize {
+    std::fs::read_dir("/proc/self/fd").unwrap().count()
+}
+
+fn find_child_sleep_in_session(session_pid: u32) -> Option<u32> {
+    let entries = std::fs::read_dir("/proc").ok()?;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid_str) = name.to_str() else { continue };
+        let Ok(pid) = pid_str.parse::<u32>() else { continue };
+        let exe = std::fs::read_link(entry.path().join("exe")).ok();
+        if !exe.is_some_and(|p| p.ends_with("sleep")) {
+            continue;
+        }
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+            continue;
+        };
+        let Some(after) = stat.rsplit(") ").next() else {
+            continue;
+        };
+        let fields: Vec<&str> = after.split_whitespace().collect();
+        // Field index 3 after ") " is session id (pid, comm, state, ppid, pgrp, session).
+        if fields.get(3).and_then(|s| s.parse::<u32>().ok()) == Some(session_pid) {
+            return Some(pid);
+        }
+    }
+    None
+}
+
+#[test]
+fn close_with_active_foreground_job_cleans_pgrp_and_fds() {
+    let baseline_fds = open_fd_count();
+    let mut s = PtySession::spawn("/bin/bash", ["--noprofile", "--norc", "-i"], 80, 24).unwrap();
+    let shell_pid = s.shell_pid().unwrap();
+    let slave = std::fs::read_link(format!("/proc/{shell_pid}/fd/0")).unwrap();
+    // Ignore SIGHUP so cleanup must actually terminate the owned foreground pgrp.
+    s.write_input(b"stty -echo; PS1=''; (trap '' HUP; exec /bin/sleep 30)\r");
+    let mut sleep_pid = None;
+    until(&mut s, |_| {
+        sleep_pid = find_child_sleep_in_session(shell_pid);
+        sleep_pid.is_some()
+    });
+    let sleep_pid = sleep_pid.unwrap();
+    assert!(Path::new(&format!("/proc/{sleep_pid}")).exists());
+    let start = Instant::now();
+    drop(s);
+    assert!(start.elapsed() < Duration::from_secs(2));
+    assert!(!Path::new(&format!("/proc/{shell_pid}")).exists(), "shell leaked");
+    assert!(!Path::new(&format!("/proc/{sleep_pid}")).exists(), "foreground HUP-ignoring job leaked");
+    assert!(!slave.exists(), "PTY slave still allocated");
+    assert!(
+        open_fd_count() <= baseline_fds,
+        "fd count grew: baseline={baseline_fds} after={}",
+        open_fd_count()
+    );
+}
+
+#[test]
+fn dual_sessions_isolated_cwd_resize_and_sequential_reopen() {
+    let base = std::env::temp_dir().join(format!("autoterm_dual_pty_{}", std::process::id()));
+    let dir_a = base.join("会话甲 dir");
+    let dir_b = base.join("会话乙 dir");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&dir_a).unwrap();
+    std::fs::create_dir_all(&dir_b).unwrap();
+
+    let mut a = PtySession::spawn_in(
+        "/bin/bash",
+        ["--noprofile", "--norc", "-i"],
+        Some(&dir_a),
+        84,
+        18,
+    )
+    .unwrap();
+    let mut b = PtySession::spawn_in(
+        "/bin/bash",
+        ["--noprofile", "--norc", "-i"],
+        Some(&dir_b),
+        96,
+        22,
+    )
+    .unwrap();
+    a.write_input("stty -echo; PS1=''; pwd; stty size; printf 'MARK_A=中文甲\\n'\r".as_bytes());
+    b.write_input("stty -echo; PS1=''; pwd; stty size; printf 'MARK_B=中文乙\\n'\r".as_bytes());
+    line(&mut a, "18 84");
+    line(&mut b, "22 96");
+    until(&mut a, |s| {
+        s.term.visible_lines().iter().any(|l| l.replace(' ', "") == "MARK_A=中文甲")
+    });
+    until(&mut b, |s| {
+        s.term.visible_lines().iter().any(|l| l.replace(' ', "") == "MARK_B=中文乙")
+    });
+    let a_text = a.term.visible_lines().join("\n").replace(' ', "");
+    let b_text = b.term.visible_lines().join("\n").replace(' ', "");
+    assert!(a_text.contains("会话甲") && !a_text.contains("MARK_B") && !a_text.contains("会话乙"));
+    assert!(b_text.contains("会话乙") && !b_text.contains("MARK_A") && !b_text.contains("会话甲"));
+
+    // Destroy first session, then open a third session and confirm zero stale text.
+    drop(a);
+    let mut c = PtySession::spawn_in(
+        "/bin/bash",
+        ["--noprofile", "--norc", "-i"],
+        Some(&dir_a),
+        80,
+        24,
+    )
+    .unwrap();
+    c.write_input(b"stty -echo; PS1=''; printf 'MARK_C=fresh\\n'\r");
+    line(&mut c, "MARK_C=fresh");
+    let c_text = c.term.visible_lines().join("\n");
+    assert!(!c_text.contains("MARK_A") && !c_text.contains("MARK_B"));
+    drop(b);
+    drop(c);
+    let _ = std::fs::remove_dir_all(&base);
+}

@@ -1254,7 +1254,13 @@ pub fn engine_is_exited(handle: i64) -> bool {
 
 pub fn engine_free(handle: i64) {
     let _ffi = FfiGuard::enter("free", handle);
-    let h = ptr_of(handle);
+    // Remove from local tables before invoking FFI free so concurrent or
+    // duplicate free calls cannot double-free the same native pointer.
+    let h = handles()
+        .remove(&handle)
+        .map(|s| s.raw)
+        .unwrap_or(0) as *mut core::ffi::c_void;
+    snapshots().remove(&handle);
     if h.is_null() {
         return;
     }
@@ -1263,6 +1269,4 @@ pub fn engine_free(handle: i64) {
             lib().get(b"autoterm_engine_free\0").unwrap();
         free(h);
     }
-    handles().remove(&handle);
-    snapshots().remove(&handle);
 }

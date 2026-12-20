@@ -38,6 +38,12 @@ pub struct PtySession {
     reader: Option<thread::JoinHandle<()>>,
     #[cfg(target_os = "linux")]
     stopping: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(target_os = "linux")]
+    master_fd: libc::c_int,
+    #[cfg(target_os = "linux")]
+    session_id: Option<libc::pid_t>,
+    #[cfg(target_os = "linux")]
+    last_fg_pgrp: Option<libc::pid_t>,
     child: Option<Box<dyn Child + Send + Sync>>,
     /// 014:reader→drain **环形缓冲**(512 块 ≈ ≤8MB;满则丢最旧并计
     /// 数)——结构性内存上限,替代无界 mpsc(内存暴涨冲死系统的直接
@@ -135,6 +141,12 @@ impl PtySession {
             .spawn_command(cmd)
             .with_context(|| format!("spawn {program} 失败"))?;
         let shell_pid = child.process_id();
+        #[cfg(target_os = "linux")]
+        let session_id = shell_pid.and_then(|pid| {
+            // SAFETY: query session id of the just-spawned PTY child.
+            let sid = unsafe { libc::getsid(pid as libc::pid_t) };
+            (sid > 0).then_some(sid)
+        });
         // 从端句柄用后即弃:保留会阻止 EOF 传播。
         drop(pair.slave);
 
@@ -257,6 +269,12 @@ impl PtySession {
             reader: Some(reader_thread),
             #[cfg(target_os = "linux")]
             stopping,
+            #[cfg(target_os = "linux")]
+            master_fd,
+            #[cfg(target_os = "linux")]
+            session_id,
+            #[cfg(target_os = "linux")]
+            last_fg_pgrp: None,
             term: TermSession::new(cols, rows),
             master,
             child: Some(child),
@@ -460,10 +478,44 @@ impl PtySession {
         self.shell_pid = None;
     }
 
+    #[cfg(target_os = "linux")]
+    fn capture_fg_pgrp(&mut self) -> Option<libc::pid_t> {
+        let sid = self.session_id?;
+        // SAFETY: master_fd remains open for the lifetime of PtySession.
+        let pgid = unsafe { libc::tcgetpgrp(self.master_fd) };
+        if pgid > 0 && unsafe { libc::getsid(pgid) } == sid {
+            self.last_fg_pgrp = Some(pgid);
+            Some(pgid)
+        } else {
+            None
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn signal_owned_pgrp(pgid: libc::pid_t, session_id: libc::pid_t, sig: libc::c_int) -> bool {
+        if pgid <= 0 || session_id <= 0 {
+            return false;
+        }
+        // SAFETY: only signal a process group verified to belong to this PTY session.
+        if unsafe { libc::getsid(pgid) } != session_id {
+            return false;
+        }
+        unsafe { libc::kill(-pgid, sig) == 0 }
+    }
+
     /// Never signal an already reaped PID. portable-pty sends SIGHUP by
     /// numeric PID on Unix, where a later child could reuse it.
     pub fn kill(&mut self) {
         if !self.exited() {
+            #[cfg(target_os = "linux")]
+            if let (Some(pid), Some(sid)) = (self.shell_pid, self.session_id) {
+                if let Some(fg) = self.capture_fg_pgrp() {
+                    if fg != pid as libc::pid_t {
+                        Self::signal_owned_pgrp(fg, sid, libc::SIGHUP);
+                    }
+                }
+                Self::signal_owned_pgrp(pid as libc::pid_t, sid, libc::SIGHUP);
+            }
             if let Some(child) = self.child.as_mut() {
                 let _ = child.kill();
                 self.exited();
@@ -488,8 +540,37 @@ impl Drop for PtySession {
         #[cfg(target_os = "linux")]
         self.stopping
             .store(true, std::sync::atomic::Ordering::Release);
+        #[cfg(target_os = "linux")]
+        let fg_before = self.capture_fg_pgrp();
         self.kill();
         let _ = self.wait();
+        #[cfg(target_os = "linux")]
+        if let Some(sid) = self.session_id {
+            let mut pgrps = Vec::new();
+            for candidate in [fg_before, self.last_fg_pgrp, Some(sid)]
+                .into_iter()
+                .flatten()
+            {
+                if candidate > 0 && !pgrps.contains(&candidate) {
+                    pgrps.push(candidate);
+                }
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+            for pgid in &pgrps {
+                if Self::signal_owned_pgrp(*pgid, sid, 0) {
+                    Self::signal_owned_pgrp(*pgid, sid, libc::SIGKILL);
+                }
+            }
+            while std::time::Instant::now() < deadline {
+                let any_alive = pgrps
+                    .iter()
+                    .any(|pgid| Self::signal_owned_pgrp(*pgid, sid, 0));
+                if !any_alive {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
         #[cfg(target_os = "linux")]
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
