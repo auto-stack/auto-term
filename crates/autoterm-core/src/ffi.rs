@@ -201,7 +201,7 @@ fn spawn_session(
         };
         match profile {
             Some(spec) => (spec.program, spec.argv, Some(PathBuf::from(spec.cwd))),
-            None => (program.unwrap_or_else(|| "/bin/bash".into()), args, cwd),
+            None => (program.unwrap_or_else(resolve_linux_default_shell), args, cwd),
         }
     };
     #[cfg(not(target_os = "linux"))]
@@ -599,4 +599,77 @@ pub extern "C" fn autoterm_engine_free(h: *mut AutotermEngine) {
     }
     // SAFETY: 句柄由 spawn 的 Box::into_raw 产生。
     unsafe { drop(Box::from_raw(h)) };
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn resolve_linux_default_shell_with<F>(shell_env: Option<&str>, is_executable: F) -> String
+where
+    F: Fn(&str) -> bool,
+{
+    if let Some(shell) = shell_env.map(str::trim).filter(|s| !s.is_empty()) {
+        if is_executable(shell) {
+            return shell.to_owned();
+        }
+    }
+    for candidate in ["/bin/bash", "/run/current-system/sw/bin/bash", "/bin/sh"] {
+        if is_executable(candidate) {
+            return candidate.to_owned();
+        }
+    }
+    "bash".to_owned()
+}
+
+#[cfg(target_os = "linux")]
+fn resolve_linux_default_shell() -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let shell_env = std::env::var("SHELL").ok();
+    resolve_linux_default_shell_with(shell_env.as_deref(), |path| {
+        std::fs::metadata(path)
+            .map(|m| m.is_file() && (m.permissions().mode() & 0o111) != 0)
+            .unwrap_or(false)
+    })
+}
+
+#[cfg(test)]
+mod shell_fallback_tests {
+    use super::resolve_linux_default_shell_with;
+
+    #[test]
+    fn prefers_executable_shell_env() {
+        let got = resolve_linux_default_shell_with(
+            Some("/run/current-system/sw/bin/bash"),
+            |p| p == "/run/current-system/sw/bin/bash" || p == "/bin/bash",
+        );
+        assert_eq!(got, "/run/current-system/sw/bin/bash");
+    }
+
+    #[test]
+    fn trims_shell_env() {
+        let got = resolve_linux_default_shell_with(Some("  /usr/bin/zsh \n"), |p| {
+            p == "/usr/bin/zsh"
+        });
+        assert_eq!(got, "/usr/bin/zsh");
+    }
+
+    #[test]
+    fn ignores_empty_whitespace_or_non_executable_shell_env() {
+        for bad in [None, Some(""), Some("   "), Some("/missing/shell")] {
+            let got = resolve_linux_default_shell_with(bad, |p| p == "/bin/bash");
+            assert_eq!(got, "/bin/bash", "shell_env={bad:?}");
+        }
+    }
+
+    #[test]
+    fn falls_back_in_order_on_nixos() {
+        assert_eq!(
+            resolve_linux_default_shell_with(None, |p| p == "/run/current-system/sw/bin/bash"
+                || p == "/bin/sh"),
+            "/run/current-system/sw/bin/bash"
+        );
+        assert_eq!(
+            resolve_linux_default_shell_with(None, |p| p == "/bin/sh"),
+            "/bin/sh"
+        );
+        assert_eq!(resolve_linux_default_shell_with(None, |_| false), "bash");
+    }
 }
