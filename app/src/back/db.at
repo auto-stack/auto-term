@@ -825,7 +825,8 @@ fn spawn_pane_into_tab(tab_id int, axis int, profile str) int {
         var cwd str = config_spawn_cwd(profile)
         h = engine_spawn_ex(program, argv, cwd, 100, 30)
     } else {
-        h = engine_spawn_ex("", [], "", 100, 30)
+        var cwd_default str = config_spawn_cwd(profile)
+        h = engine_spawn_ex("", [], cwd_default, 100, 30)
     }
     if h == 0 {
         return 0
