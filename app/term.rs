@@ -258,14 +258,8 @@ fn lib() -> &'static Library {
 }
 
 #[cfg(target_os = "linux")]
-fn engine_path() -> Option<std::path::PathBuf> {
-    // An explicit bad override must not fall through to an unrelated library.
-    if let Some(path) = std::env::var_os("AUTOTERM_ENGINE_DLL") {
-        let path = std::path::PathBuf::from(path);
-        return path.is_absolute().then_some(path);
-    }
-    let exe = std::env::current_exe().ok()?;
-    Some(exe.parent()?.parent()?.join("lib/libautoterm_core.so"))
+fn engine_path() -> Result<std::path::PathBuf, String> {
+    auto_lang::linux_package::resolve_linux_autoterm_engine()
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -294,6 +288,15 @@ fn engine_path() -> Option<std::path::PathBuf> {
 }
 
 fn load_engine() -> Option<Library> {
+    #[cfg(target_os = "linux")]
+    let path = match engine_path() {
+        Ok(path) => path,
+        Err(err) => {
+            eprintln!("[term-engine] {err}");
+            return None;
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
     let Some(path) = engine_path() else {
         eprintln!("[term-engine] no engine path, expected absolute AUTOTERM_ENGINE_DLL");
         return None;
