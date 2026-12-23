@@ -48,11 +48,13 @@ A2R 以 `rust-ui` 发射 `spark-arm64-dev`。Linux 侧车默认由程序 `bin/` 
 
 默认程序为 `/bin/bash`。仅当程序、参数及目录均为空时，Linux 引擎才读默认 profile 补齐 AV 的空 SpawnSpec。侧车在进程内缓存配置。显式程序或目录无效时启动失败，诊断写至 stderr，窗口提示恢复原路径后点 `+` 重试。不得在每次 tick 反复启动。加载失败可能已缓存，修复引擎库或改配置后重启程序。
 
-### 双消费者共用 Linux PTY 契约（TERM-030 SD-01）
+### 双消费者共用 Linux PTY 契约（TERM-030 SD-01，PLAN-1445 SD-02 增补）
 
 AutoTerm 与 Config 共用同一原生动态库 `libautoterm_core.so`（22 个 `autoterm_engine_*` C ABI 导出；不存在独立的 `libautoterm_engine.so` 构建目标）：
 
 - **消费路径**：AutoTerm A2R 经 `app/src/back/db.at` → `app/term.rs` 侧车（`crate::term::*`）；Config A2R/AV 经 `auto-os-config/auto/src/front/autoterm_store.at` → `api.at`（`termSpawn`..`termIsExited`）→ `auto-ui-runtime/src/native_term.rs` → `TerminalUiProvider` → `auto-lang/crates/auto-terminal-core::EngineService`（与 AutoTerm AV 共用该引擎服务）。
+- **目录解析优先级（PLAN-1445 SD-02）**：默认 shell 与显式程序在 AV 独立、A2R 独立与 A2R RQ 三窗均统一遵守 `--cwd` > `AUTOTERM_CWD` > profile `starting_directory`（`auto-terminal-core::provider` 与 `auto-ui-runtime::terminal_provider` 已补齐 AV `config_spawn_cwd`）。
+- **随包侧车绑定与加载前拒绝（PLAN-1445 SD-02）**：Spark ARM64 制包态将 `lib/libautoterm_core.so` 的相对路径、目标架构/ABI 与 SHA-256 同时写入 `package-manifest.json`/`ReleaseIdentity` 及编译期 `.rodata` `AUTO_LINUX_NATIVE_LIBS`。产品直接启动与入口启动均在首次 `dlopen` 与产生 PTY 前执行 fail-closed 核验：同架构旧库替换、缺失、`AUTOTERM_ENGINE_DLL` 环境变量覆盖或连带伪造 `(package-manifest.json, .so)` 组合均返回 `rc=1`（零 `/proc/<pid>/maps` 映射、零 PTY 子进程）；仅在存在同级 `package-manifest.json` 的制包态强制绑定，不影响无侧车包、Config 与开发态绝对路径 `AUTOTERM_ENGINE_DLL`。恢复同版库后正常启动。
 - **加载与失败边界**：两加载器均拒绝相对或空 `AUTOTERM_ENGINE_DLL`（无回退）、禁止搜索当前工作目录（CWD），并在首次装载时校验必需符号，缺库、错架构、非 ELF 或缺符号均返回失败哨兵（`spawn` 返回 `0`、诊断写 stderr、不 panic）。细微不对称：AutoTerm 侧车仅搜 `<exe>/../lib/libautoterm_core.so` 并核 16 个必需符号；`auto-lang` `EngineService` 依次搜 `<exe>/../lib/libautoterm_core.so` 与 `<exe>/libautoterm_core.so` 并核 15 个必需符号。
 - **句柄生命周期与清理**：`app/term.rs::engine_free` 先从 `HANDLES`/`SNAPSHOTS` 移除句柄再调用 FFI `free`；`EngineService` 通过租约/退休闸门保证重复 `free` 返回 `false` 且无效/释放后句柄失败关闭。Linux `PtySession` 记录 `master_fd`/`session_id`/`last_fg_pgrp`，仅在 `getsid(pgid) == session_id` 时向自有进程组发信号（`kill()` 发 `SIGHUP`、`Drop` 在回收前执行有界 500ms `SIGKILL` 清扫，覆盖忽略 `SIGHUP` 的前台作业），关闭后释放从端与 FD。
 - **可观察行为**：字符网格 `(cols, rows)` 随 `resize` 实时反映于 shell `stty size`；多会话中文工作目录、输出与输入互不串窗；前台作业中断后 shell 存活（`$? == 130`）；子进程退出后经 `is_exited` 与 `[AutoTerm exit: <code>]` 状态行可见（仅暴露退出布尔值的接口由父进程另核子退出码）。
